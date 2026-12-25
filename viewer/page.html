@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Kern — Split mechanical keyboard</title>
+  <meta name="description" content="Take apart a 62-key split keyboard in 3D. Keep typing as the layers lift and watch each keystroke light up the circuit board.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://kern.christianrotzoll.com/">
+  <meta property="og:title" content="Kern — Split mechanical keyboard">
+  <meta property="og:description" content="Take apart a 62-key split keyboard in 3D. Keep typing as the layers lift and watch each keystroke light up the circuit board.">
+  <meta property="og:image" content="https://kern.christianrotzoll.com/assets/kern.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="Kern’s left half is assembled. On the right, the keycaps, switches, plate and circuit board float above the case.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Kern — Split mechanical keyboard">
+  <meta name="twitter:description" content="Take apart a 62-key split keyboard in 3D. Keep typing as the layers lift and watch each keystroke light up the circuit board.">
+  <meta name="twitter:image" content="https://kern.christianrotzoll.com/assets/kern.png">
+  <meta name="twitter:image:alt" content="Kern’s left half is assembled. On the right, the keycaps, switches, plate and circuit board float above the case.">
+  <link rel="license" href="#credits">
+  <style>
+    :root { font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:#d1d2cf }
+    * { box-sizing:border-box }
+    html,body { overscroll-behavior:none }
+    body {
+      --edge:clamp(14px,4vmin,40px);
+      --tray:#dedbce; --base:#b6b3a7; --ink:#272923; --mark:#55574f;
+      --chalk:#f9f6ec; --grey:#babcb6; --side:#92938c; --edge-light:#fff9;
+      --accent:#ff5216; --accent-side:#c33d0f; --slot:#52534d;
+      margin:0; height:100vh; height:100dvh; overflow:hidden; color:#192027;
+      background:radial-gradient(ellipse at 48% 54%,#e0e0dc,#d1d2cf 68%,#c2c3c0)
+    }
+    body.night {
+      color-scheme:dark; color:#f7f5eb; --tray:#949699; --base:#656769; --ink:#12161c; --mark:#25292e;
+      --chalk:#ced0d1; --grey:#a3a6ab; --side:#6c7178; --edge-light:#e4ecff70; --slot:#292c31;
+      background:radial-gradient(ellipse at 48% 52%,#283447,#141b27 66%,#0b1019)
+    }
+    body[data-finish=CLEAR] :is(footer,#reset) {
+      --tray:#a2c6cfd9; --base:#6e929e; --chalk:#e4f6fb; --grey:#bbd7e2;
+      --side:#7495a2; --slot:#304953; --mark:#233e49; --ink:#132831
+    }
+    body[data-finish=CLEAR].night :is(footer,#reset) {
+      --tray:#7896acdb; --base:#395463; --chalk:#c3dfec; --grey:#9ab7c8; --side:#507085;
+      --mark:#101e29; --ink:#0c1a21
+    }
+    body[data-finish=G3] :is(footer,#reset) {
+      --tray:#17a3b8e8; --base:#126676; --chalk:#ebf9f8; --grey:#c2eceb;
+      --side:#6ba5ae; --slot:#075566; --mark:#073441; --ink:#092e39; --edge-light:#e4ffffc9
+    }
+    body[data-finish=G3].night :is(footer,#reset) {
+      --tray:#10879be8; --base:#095169; --chalk:#dbecf6; --grey:#9bd2dc;
+      --side:#488191; --mark:#e3fcff; --slot:#063949; --edge-light:#cbfaff75
+    }
+    body[data-finish=SNES] :is(footer,#reset) {
+      --tray:#c7c6c8; --base:#999a9a; --grey:#a3a4a7; --side:#717374; --chalk:#e8e7e9;
+      --accent:#df423b; --accent-side:#a5241e; --badge:#df423b; --ink:#212323; --mark:#454948
+    }
+    body[data-finish=XMAS] :is(footer,#reset) {
+      --tray:#1d503e; --base:#14382b; --grey:#a0b49a; --side:#6a7d65; --chalk:#f4eddb;
+      --accent:#b32238; --accent-side:#761327; --badge:#a82139; --ink:#1d3024; --mark:#e9f1e8; --slot:#132a20
+    }
+    body:is([data-finish=HAL],[data-finish=VIM],[data-finish=PANDA]) :is(footer,#reset) {
+      --tray:#292a2c; --base:#17181b; --grey:#454649; --side:#242528; --chalk:#3c3e41; --ink:#dadadc; --mark:#c7c7c7;
+      --accent:#c62a2c; --accent-side:#801416; --slot:#0d0e0e; --edge-light:#fff4; --badge:#eb4648
+    }
+    body[data-finish=VIM] :is(footer,#reset) {
+      --tray:#233031; --grey:#475455; --accent:#38aa6b; --accent-side:#1a693f; --badge:#45c784
+    }
+    body[data-finish=PANDA] :is(footer,#reset) {
+      --chalk:#f5f5f4; --display:#1d1e20; --badge:#1d1e20; --accent:#eeedea; --accent-side:#908f8d
+    }
+    body[data-finish=PANDA] :is(#inspect,#reset) {color:#1d1e20}
+    body[data-finish=IBM] :is(footer,#reset) {
+      --tray:#cfc7b3; --grey:#aaa69b; --chalk:#eee9d9; --base:#a6a091; --badge:#235b9b;
+      --accent:#235b9b; --accent-side:#163865
+    }
+    body[data-finish=CMYK] :is(footer,#reset) {--badge:#cf1074; --accent:#008db1; --accent-side:#045b70}
+    body[data-finish=GOLD] :is(footer,#reset) {
+      --tray:#d6aa59; --grey:#dfb767; --chalk:#f4db9e; --base:#96652e; --side:#9c6d2d; --ink:#432b13;
+      --mark:#573a13; --accent:#f4c559; --accent-side:#98601d; --slot:#6c4a21;
+      background:linear-gradient(115deg,#c89741,#f7d893 22%,#dfb15d 45%,#eac377 70%,#c29145)
+    }
+    body[data-finish]:not([data-finish=CLEAR],[data-finish=G3],[data-finish=CHALK]) #explode {
+      --grip:linear-gradient(90deg,#18120e66 1px,#fffc 1px 2px,transparent 2px) center / 4px 11px repeat-x;
+      --thumb:var(--grip),linear-gradient(#fff4,transparent 65%),linear-gradient(var(--accent),var(--accent))
+    }
+    button,input,a { -webkit-tap-highlight-color:transparent; touch-action:manipulation; cursor:pointer }
+    button { display:grid; place-items:center; padding:0; position:relative; flex:none;
+      width:44px; height:44px; border:0; border-radius:6px; background:none; color:inherit;
+      user-select:none; -webkit-user-select:none }
+    [hidden],[aria-pressed=false] .on,[aria-pressed=true] .off { display:none }
+    :focus-visible { outline:2px solid var(--ink); outline-offset:1px; z-index:1 }
+    svg { width:19px; height:19px; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round;
+      stroke-linecap:round; fill:none; pointer-events:none }
+    button:disabled { opacity:.4; cursor:default }
+    main { height:100% }
+    canvas { display:block; width:100%; height:100%; cursor:grab; touch-action:none }
+    canvas:active,canvas.moving { cursor:grabbing }
+    canvas.playable,canvas.ring { cursor:pointer }
+    canvas.pluck { cursor:crosshair }
+    body:has(#inspect[aria-pressed=true]) canvas.playable,canvas.pressing { cursor:ns-resize }
+    canvas:focus-visible { outline-color:currentColor; outline-offset:-3px }
+    #status { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); text-align:center;
+      margin:0; line-height:1.6; min-width:250px; font-weight:500 }
+    #status a { color:inherit }
+
+    #wordmark,#credit-link,#reset {
+      position:absolute; top:max(var(--edge),env(safe-area-inset-top))
+    }
+    #wordmark {
+      left:calc(max(var(--edge),env(safe-area-inset-left)) + 14px);
+      height:44px; margin:0; display:flex; align-items:center; gap:6px;
+      font-size:18px; font-weight:650; line-height:1; letter-spacing:-.045em; color:#464840;
+      pointer-events:none; user-select:none; -webkit-user-select:none
+    }
+    #wordmark svg {width:20px; height:12px; fill:currentColor; stroke:none}
+    body.night #wordmark {color:#c1ccda}
+    #reset {right:calc(max(var(--edge),env(safe-area-inset-right)) + 48px)}
+
+    /* A linkable, offline credits page; keep the current pose on return. */
+    #credit-link {
+      right:max(var(--edge),env(safe-area-inset-right)); color:var(--mark);
+      width:44px; height:44px; display:grid; place-items:center; border-radius:50%
+    }
+    body.night #credit-link {color:#b5c3d3}
+    #credits:not(:target) { display:none }
+    #credits:target ~ * { visibility:hidden }
+    #credits {
+      position:absolute; inset:0; overflow:auto; color:var(--ink); outline:none;
+      background:var(--chalk); line-height:1.55; font-size:16px; overflow-wrap:anywhere
+    }
+    #credits article {
+      margin:auto; max-width:42rem; padding:24px;
+      padding-top:max(24px,env(safe-area-inset-top)); padding-bottom:max(32px,env(safe-area-inset-bottom))
+    }
+    #credits h1 { margin:1.3em 0 .4em; font-size:1.5em; letter-spacing:-.03em }
+    #credits h2 { margin:1.3em 0 .4em; font-size:1em }
+    #credits p { margin:.4em 0 1em }
+    #credits a { color:inherit; text-underline-offset:.18em }
+    #credits details { border-top:1px solid var(--base) }
+    #credits summary { padding:12px 0; cursor:pointer }
+    #credits pre { white-space:pre-wrap; font:13px/1.5 ui-monospace,monospace }
+
+    /* A short row of keys in the same shallow tray as the keyboard. */
+    footer {
+      position:absolute; inset:auto env(safe-area-inset-right) max(var(--edge),env(safe-area-inset-bottom)) env(safe-area-inset-left);
+      margin:auto; width:min(408px,100% - 24px); padding:6px; border-radius:10px;
+      display:flex; align-items:center; color:var(--ink);
+      background:linear-gradient(165deg,#fff1,transparent 65%),var(--tray);
+      box-shadow:inset 0 1px 1px var(--edge-light),inset 0 -1px 1px #37362818,0 3px var(--base),
+        0 4px 3px #1f201b35,2px 8px 14px -3px #26271f37
+    }
+    .key { --face:var(--grey); color:var(--ink) }
+    .key::before { content:""; position:absolute; inset:1px; background:#353937; border-radius:6px;
+      box-shadow:0 1px 1px var(--edge-light) }
+    .key span {
+      position:relative; display:grid; place-items:center; width:calc(100% - 4px); height:38px;
+      border-radius:5px; transform:translateY(-2px); background:linear-gradient(150deg,#fff2,transparent),var(--face);
+      box-shadow:inset 1px 1px 1px var(--edge-light),inset -1px -2px 2px #38382a15,
+        0 3px var(--side),1px 4px 3px #17180f55
+    }
+    #inspect,#reset { --face:var(--chalk); --side:var(--base) }
+    #inspect { width:52px }
+    #inspect svg { width:24px; height:24px; stroke-width:1.6 }
+    #inspect[aria-pressed=true] { --face:var(--accent); --side:var(--accent-side); color:white }
+    .key:active span { transform:translateY(1px); box-shadow:inset 0 0 3px #28282036,0 1px var(--side) }
+
+    #slide { display:flex; align-items:center; flex:1; min-width:0; color:var(--mark); padding:0 3px }
+    #slide svg { width:21px; height:21px; stroke-width:1.65 }
+    #slide button:active { color:var(--ink); background:#26261e0b }
+    #explode {
+      --grip:linear-gradient(90deg,#ac3200aa 1px,#ffac7b 1px 2px,transparent 2px) center / 4px 11px repeat-x;
+      --thumb:var(--grip),linear-gradient(#ff743b,var(--accent) 65%);
+      --shadow:inset 0 1px 1px #fff8,0 2px var(--accent-side),0 3px 4px #27190773;
+      appearance:none; padding:0; margin:0; border:0; border-radius:4px;
+      width:100%; min-width:0; height:44px; cursor:ew-resize; touch-action:pan-y;
+      background:linear-gradient(to right,transparent calc(var(--stop) - 1px),currentColor 0 calc(var(--stop) + 1px),transparent 0)
+        center 31px / calc(100% - 18px) 4px no-repeat;
+      color:var(--mark)
+    }
+    #explode::-webkit-slider-runnable-track {
+      height:5px; background:var(--slot); border-radius:3px;
+      box-shadow:inset 0 2px 2px #0007,0 1px 1px var(--edge-light)
+    }
+    #explode::-moz-range-track {
+      height:5px; background:var(--slot); border-radius:3px;
+      box-shadow:inset 0 2px 2px #0007,0 1px 1px var(--edge-light)
+    }
+    #explode::-webkit-slider-thumb {
+      appearance:none; margin-top:-11px; width:18px; height:25px; border-radius:4px;
+      background:var(--thumb); box-shadow:var(--shadow)
+    }
+    #explode::-moz-range-thumb {
+      border:0; width:18px; height:25px; border-radius:4px;
+      background:var(--thumb); box-shadow:var(--shadow)
+    }
+
+    /* A matching counter key appears with the first discovery. */
+    footer:has(#collection:not([hidden])) {width:min(476px,100% - 24px)}
+    #collection {width:68px; --face:var(--chalk); --side:var(--base); color:var(--display,var(--ink))}
+    #collection span {display:flex; justify-content:center; align-items:center; gap:6px}
+    #collection svg {width:16px; height:11px; fill:var(--badge,#f65318); stroke:none}
+    #counter {font:650 12px/1 ui-monospace,"SFMono-Regular",Menlo,monospace; letter-spacing:-.05em}
+    #collection:is([aria-expanded=true],:active) span,#shelf .key[aria-pressed=true] span {
+      transform:translateY(1px);
+      box-shadow:inset 0 2px 4px #18181538,inset 0 -1px 1px #fff3,0 1px var(--side)
+    }
+    #collection.complete {--badge:#654016; --display:#422d11; --side:#946127;
+      --face:linear-gradient(112deg,#c9943b,#fbe2a0 33%,#dfad52 76%,#f1cb83)}
+    #shelf,#found {
+      position:absolute; bottom:calc(100% + 10px); right:0; border-radius:10px; padding:6px; height:auto;
+      background:linear-gradient(165deg,#fff1,transparent 65%),var(--tray);
+      box-shadow:inset 0 1px 1px var(--edge-light),inset 0 -1px 1px #37362818,0 3px var(--base),
+        0 4px 3px #1f201b35,2px 9px 16px -4px #26271f47;
+      transform-origin:calc(100% - 40px) bottom
+    }
+    #shelf {width:min(12px + var(--units) * 464px / 6,100%)}
+    #shelf:not([hidden]) {display:flex; gap:7px}
+    #shelf .awards {position:relative; min-width:0; flex:1}
+    #shelf .awards::before {content:""; position:absolute; left:-4px; top:3px; bottom:3px;
+      width:1px; background:#15171340; box-shadow:1px 0 var(--edge-light)}
+    #shelf .bank {display:flex}
+    #shelf .key {width:auto; min-width:0; flex:1; color:var(--label)}
+    #shelf > .key {flex:0 0 clamp(48px,calc((100vw - 48px) / 6),76px); height:auto}
+    #shelf .key span {
+      display:flex; flex-direction:column; justify-content:center; gap:5px;
+      font:650 11.5px/1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+      letter-spacing:.025em; --edge-light:#ffffff85;
+      background:linear-gradient(160deg,#fff2,transparent 64%),var(--face)
+    }
+    #shelf > .key span {height:calc(100% - 6px)}
+    #shelf .key::before {background:#292c2b; box-shadow:0 1px 1px #fff5}
+    #shelf .key[aria-pressed=true] span::after {
+      content:""; position:absolute; top:4px; right:4px; width:4px; height:4px; border-radius:50%;
+      background:#ff8c35; box-shadow:inset 0 1px 1px #ffeeba,0 0 0 1px #5725068a,0 0 4px #fa5c0dbf
+    }
+    #shelf small {height:5px; display:flex; align-items:center; justify-content:center; gap:2px}
+    #shelf i {display:block; border-radius:1px; width:7px; height:4px; box-shadow:inset 0 1px 1px #02071230,0 1px #fff2}
+    #shelf :is([data-code=SNES],[data-code=CMYK]) i {height:5px; width:5px; border-radius:50%}
+    #shelf [data-code=HAL] i {width:6px; height:6px; border-radius:50%;
+      box-shadow:0 0 0 1px #111,0 0 0 2px #ffffff38,0 0 4px #e14137}
+    #shelf :is([data-code=CLEAR],[data-code=G3]) i {width:4px; border-radius:50%}
+    #shelf [data-code=GOLD] i {width:4px; height:6px; border-radius:0; transform:skewX(-23deg)}
+    #shelf [data-code=VIM] i {width:5px; height:5px}
+    #shelf [data-code=PANDA] i {width:11px}
+    #found {width:auto; max-width:100%; padding:5px 15px 5px 5px; color:var(--mark);
+      grid-template-columns:auto auto; gap:12px; font:550 13px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    #found b {font-weight:inherit}
+    #found span {display:grid; place-items:center; min-width:64px; height:30px; border-radius:5px;
+      font:650 12px/1 -apple-system,BlinkMacSystemFont,Arial,sans-serif; letter-spacing:.025em;
+      color:var(--label); background:var(--face);
+      box-shadow:inset 0 1px 2px #ffffff88,0 2px var(--side),0 0 0 1px #0006,1px 3px 4px #0003;
+      transform:translateY(-1px)}
+    #found:active span {transform:translateY(1px)}
+    #discovery {position:absolute; width:1px; height:1px; clip-path:inset(100%); overflow:hidden}
+    .imprint {position:fixed; inset:0; width:100%; height:100%; pointer-events:none}
+
+    @media (hover:hover) and (pointer:fine) {
+      .key:hover span,#explode:hover { filter:brightness(1.05) }
+      #slide button:hover { color:var(--ink) }
+    }
+    @media (prefers-reduced-motion:no-preference) {
+      .key span { transition:transform 110ms ease-out,box-shadow 110ms ease-out }
+      .key:active span { transition-duration:45ms }
+      #shelf:not([hidden]),#found:not([hidden]) {animation:seat 170ms cubic-bezier(.2,.82,.22,1)}
+      @keyframes seat {from {opacity:0; transform:translateY(6px) scale(.985)}}
+    }
+    @media (max-height:460px) { body { --edge:9px } }
+    @media (max-width:520px), (max-height:460px) {
+      #wordmark {font-size:16px; gap:5px}
+      #wordmark svg {width:17px}
+    }
+    @media (max-width:425px) {
+      #collection {width:58px}
+      #collection span {gap:4px}
+      #collection svg {width:13px}
+      #counter {font-size:11px}
+      #shelf .key span {font-size:10px}
+      footer:has(#collection:not([hidden])) #slide {padding:0 1px}
+      footer:has(#collection:not([hidden])) #slide button {width:37px}
+    }
+    @media (max-width:370px) {
+      #inspect { width:44px }
+      #slide { padding:0 }
+      footer,footer:has(#collection:not([hidden])) {width:calc(100% - 14px)}
+      footer:has(#collection:not([hidden])) #slide button {width:30px}
+      #collection {width:51px}
+      #collection svg {display:none}
+      #shelf .key span {font-size:9.5px; letter-spacing:0}
+    }
+  </style>
+</head>
+<body data-finish="CHALK">
+  <section id="credits" tabindex="-1" aria-labelledby="credits-title">
+    <article>
+      <a href="#keyboard">← Back to keyboard</a>
+      <h1 id="credits-title">Kern · Credits and licences</h1>
+      <p>© 2026 Christian Rotzoll. Kern’s code and documentation use the MIT licence.
+        You can share and adapt the model and media under
+        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+      <h2>Keyboard sounds</h2>
+      <p>Keyboard sounds from Mechvibes (<a href="https://mechvibes.com">https://mechvibes.com</a>).</p>
+      <p>The <a href="SOUND_PACK_URL">Cherry MX Brown (PBT) recordings</a> are © Hai Nguyen,
+        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+        Christian Rotzoll separated the presses and releases, aligned and equalised the clips,
+        adjusted their levels and resampled them in mono. Kern adds synthesised effects.</p>
+      <h2>Rendering and lettering</h2>
+      <p>Three.js © 2010–2026 three.js authors. The key legends use IBM Plex Sans SemiBold, version 3.006, © 2018 IBM Corp.</p>
+      <h2>Licence texts and attribution</h2>
+      <!-- LICENCES -->
+    </article>
+  </section>
+  <main>
+    <canvas id="keyboard" tabindex="0" aria-label="Split keyboard. Click a key or type. Drag either half to move it, drag the background to rotate. Scroll or pinch to zoom, Shift-drag to pan. Arrow keys rotate, Page Up and Page Down zoom, Home resets the view."></canvas>
+    <p id="status" role="status">Loading 3D model…</p>
+  </main>
+  <h1 id="wordmark">
+    <svg viewBox="0 0 48 26" aria-hidden="true"><path id="kern-mark" d="M0 26 11 0h9L9 26zm14 0L25 0h9L23 26zm14 0L39 0h9L37 26z"/></svg>Kern
+  </h1>
+  <button class="key" id="reset" title="Reset view (Home)" aria-label="Reset view" hidden>
+    <span><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.3 8.3 0 1 1 1.6 7"/></svg></span>
+  </button>
+  <footer aria-label="Keyboard controls">
+    <button class="key" id="inspect" title="Inspect the last switch (or Alt-click a key)" aria-label="Inspect switch" aria-pressed="false">
+      <span><svg viewBox="0 0 24 24">
+        <g class="off">
+          <path d="M4.6 6.1Q5 4 7 4h10q2 0 2.4 2.1l2.2 11Q22 20 19 20H5q-3 0-2.6-2.9Z"/>
+          <path d="m4.7 6.1-.4 7q-.1 2.4 2.3 2.4h10.8q2.4 0 2.3-2.4l-.4-7M9.3 9.7h5.4M12 7v5.4"/>
+        </g>
+        <path class="on" d="m6 6 12 12M6 18 18 6"/>
+      </svg></span>
+    </button>
+    <div id="slide">
+      <button id="close" title="Assemble" aria-label="Assemble">
+        <svg viewBox="0 0 24 24"><path d="m2 10 10-5 10 5-10 5zM2 10v4l10 5 10-5v-4m-10 5v4"/></svg>
+      </button>
+      <input id="explode" type="range" min="0" max="100" step="1" value="0" list="stops" aria-label="Layer separation">
+      <datalist id="stops"><option value="33" label="Keycaps lifted"></option></datalist>
+      <button id="open" title="Separate all layers" aria-label="Separate all layers">
+        <svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
+      </button>
+    </div>
+    <button class="key" id="night" title="Night mode" aria-label="Night mode" aria-pressed="false">
+      <span><svg viewBox="0 0 24 24"><path class="off" d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/>
+        <g class="on"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+      </svg></span>
+    </button>
+    <button class="key" id="sound" title="Enable mechanical sounds" aria-label="Switch sounds" aria-pressed="false">
+      <span><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/>
+        <path class="on" d="M16 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg></span>
+    </button>
+    <button class="key" id="collection" title="Available finishes" aria-label="Unlocked finishes" aria-expanded="false" aria-controls="shelf" hidden>
+      <span>
+        <svg viewBox="0 0 48 26" aria-hidden="true"><use href="#kern-mark"/></svg>
+        <b id="counter"></b>
+      </span>
+    </button>
+    <div id="shelf" role="group" aria-label="Available finishes" hidden></div>
+    <button id="found" hidden><span></span><b></b></button>
+    <div id="discovery" role="status" aria-live="polite" aria-atomic="true"></div>
+  </footer>
+  <a id="credit-link" href="#credits" title="Credits and licences" aria-label="Credits and licences">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9a4.25 4.25 0 1 0 0 6"/></svg>
+  </a>
+  <script>/* SCRIPT */</script>
+</body>
+</html>

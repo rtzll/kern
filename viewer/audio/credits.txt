@@ -1,0 +1,8 @@
+Keyboard sounds from Mechvibes (https://mechvibes.com)
+Cherry MX Brown (PBT), copyright (c) Hai Nguyen.
+Source: https://github.com/hainguyents13/mechvibes/tree/7074575c7af03f9ea644e8fee3cdbd564b453a0f/soundpacks/keyboard/cherrymx-brown-pbt
+Licensed under Creative Commons Attribution 4.0 International, including
+the disclaimer of warranties: https://creativecommons.org/licenses/by/4.0/
+Adapted for Kern by Christian Rotzoll under CC BY 4.0: separated presses
+and releases, aligned transients, equalised, levelled, converted to mono
+and resampled. The viewer and demo add synthesised effects.

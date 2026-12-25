@@ -1,0 +1,15 @@
+# The viewer bundles the generated model and its renderer.
+/index.html
+/dev.html
+/typing.wav
+*.glb
+*.mp4
+!/assets/demo/hero.mp4
+*.blend*
+*.png
+!/assets/kern.png
+/.work/
+/viewer/node_modules/
+
+# Keep this project's npm dependencies reproducible.
+!/viewer/package-lock.json

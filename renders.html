@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kern — Render gallery</title>
+  <style>
+    :root { color-scheme: dark; font: 14px system-ui, sans-serif; background: #14171a; color: #f5f4ed }
+    * { box-sizing: border-box }
+    body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) }
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 14px clamp(12px, 3vw, 36px); border-bottom: 1px solid #ffffff17 }
+    h1 { margin: 0; font-size: 15px; letter-spacing: .13em; display: flex; align-items: center; gap: 12px }
+    h1::before { content: ""; width: 25px; height: 14px; transform: skew(-25deg);
+      background: repeating-linear-gradient(90deg, #ff632c 0 6px, transparent 6px 9px) }
+    nav { display: flex; gap: 4px }
+    button { font: inherit; font-size: 13px; font-weight: 550; border: 0; background: none;
+      color: #b6bcc2; border-radius: 6px; min-height: 38px; padding: 0 14px; cursor: pointer }
+    button[aria-pressed=true] { background: #353a40; color: white; box-shadow: inset 0 0 0 1px #ffffff12 }
+    button:focus-visible { outline: 2px solid #ff794f; outline-offset: 2px }
+    @media (hover: hover) and (pointer: fine) { button:hover { color: white } }
+    @media (prefers-reduced-motion: no-preference) {
+      button { transition: transform 140ms cubic-bezier(.23,1,.32,1) }
+      button:active { transform: scale(.97) }
+    }
+    main { min-height: 0; min-width: 0; display: grid; grid-template: minmax(0,1fr) / minmax(0,1fr);
+      place-items: center; padding: clamp(8px,2vw,24px) }
+    main > * { grid-area: 1/1; min-height: 0; max-width: 100%; max-height: 100%; border-radius: 5px }
+    nav a { align-self: center; color: #ff916a; padding-inline: 8px }
+    img { cursor: zoom-in }
+    main:has(img.zoom) { display: block; overflow: auto }
+    img.zoom { max-width: none; max-height: none; cursor: zoom-out }
+    @media (max-width: 540px) {
+      header { justify-content: center; flex-direction: column; padding: 14px 0 6px; gap: 8px }
+      button { padding: 0 11px; min-height: 42px }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><a style="color:inherit;text-decoration:none" href="index.html">3D viewer</a></h1>
+    <nav aria-label="Keyboard views">
+      <button aria-pressed="true" data-view="motion">Loop</button>
+      <button aria-pressed="false" data-view="assembly">Assembled</button>
+      <button aria-pressed="false" data-view="layers">Exploded</button>
+    </nav>
+  </header>
+  <main>
+    <video id="motion" poster="Kern-exploded.png" controls muted loop playsinline
+      aria-label="The two keyboard halves spread apart, lift into five layers, and reassemble."></video>
+    <img hidden id="assembly" src="Kern-assembled.png"
+      alt="Two warm grey Chalk keyboard halves, white keys, an orange Enter key and a short matching cable.">
+    <img hidden id="layers" src="Kern-exploded.png"
+      alt="Keycaps, switches, mounting plates, circuit boards and cases, separated vertically.">
+  </main>
+  <script>
+    const stage = document.querySelector("main");
+    const video = document.querySelector("video");
+    const buttons = document.querySelectorAll("nav button");
+    function show(id) {
+      for (const button of buttons)
+        button.setAttribute("aria-pressed", String(button.dataset.view === id));
+      for (const view of stage.children) {
+        view.classList.remove("zoom");
+        view.hidden = view.id !== id;
+      }
+      if (video.hidden) video.pause();
+      else video.play().catch(() => { /* Playback is also available via native controls. */ });
+    }
+    for (const button of buttons) button.onclick = () => show(button.dataset.view);
+    for (const image of document.images) {
+      image.tabIndex = 0;
+      image.title = "Toggle full resolution";
+      image.onclick = event => {
+        const bounds = image.getBoundingClientRect();
+        const x = event.detail ? (event.clientX - bounds.left) / bounds.width : .5;
+        const y = event.detail ? (event.clientY - bounds.top) / bounds.height : .5;
+        if (image.classList.toggle("zoom"))
+          stage.scrollTo(image.naturalWidth*x - stage.clientWidth/2, image.naturalHeight*y - stage.clientHeight/2);
+      };
+      image.onkeydown = event => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); image.click(); }
+        if (event.key === "Escape") image.classList.remove("zoom");
+      };
+    }
+    video.addEventListener("error", () => {
+      if (!video.hidden) show("layers");
+      const link = document.createElement("a");
+      link.href = "Kern.mp4";
+      link.textContent = "Open MP4";
+      buttons[0].replaceWith(link);
+    });
+    // Some local preview servers don't honor video byte-range requests.
+    async function start() {
+      const file = "Kern.mp4";
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduced) show("layers");
+      if (location.protocol === "oc-preview:") {
+        try {
+          const response = await fetch(file);
+          if (!response.ok) throw Error(response.statusText);
+          video.src = URL.createObjectURL(await response.blob());
+        } catch { video.src = file; }
+      } else video.src = file;
+      if (!video.hidden) show("motion");
+    }
+    start();
+  </script>
+</body>
+</html>
