@@ -1,6 +1,6 @@
 // After ./rebuild.sh, run node viewer/build.cjs to refresh just the viewer.
 // The web page includes the model and renderer so it can also run from file://.
-const {existsSync, readFileSync, writeFileSync} = require("node:fs");
+const {copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} = require("node:fs");
 const {join, resolve} = require("node:path");
 const {gzipSync} = require("node:zlib");
 const {NodeIO} = require("@gltf-transform/core");
@@ -9,8 +9,9 @@ const {build} = require("esbuild");
 const dest = resolve(__dirname, "..");
 const scratch = join(dest, ".work");
 const dev = process.argv.includes("--dev");
-const hasRenders = !dev && ["Kern-assembled.png","Kern-exploded.png","Kern.mp4"]
-  .every(file=>existsSync(join(dest,file)));
+const site = process.argv.includes("--site");
+const gallery = ["Kern-assembled.png","Kern-exploded.png","Kern.mp4"];
+const hasRenders = site || (!dev && gallery.every(file=>existsSync(join(dest,file))));
 const text = path => readFileSync(join(dest,path),"utf8").trim();
 const art = text("assets/credit.txt");
 const sounds = text("viewer/audio/credits.txt");
@@ -85,7 +86,7 @@ async function buildModel() {
 }
 
 async function main() {
-  if(process.argv.length!==(dev?3:2)) throw Error("Usage: node viewer/build.cjs [--dev]");
+  if(process.argv.length!==((dev||site)?3:2)) throw Error("Usage: node viewer/build.cjs [--dev|--site]");
   const model = join(dest,"Kern.glb");
   const bytes = dev ? readFileSync(model) : await buildModel();
   const data = gzipSync(bytes,{level:9}).toString("base64");
@@ -103,7 +104,17 @@ async function main() {
     .replace("SOUND_PACK_URL",()=>source)
     .replace("<!-- LICENCES -->",()=>notices.map(([title,body])=>
       `<details><summary>${title}</summary><pre>${escape(body)}</pre></details>`).join("\n"));
-  const file=join(dest,dev?"dev.html":"index.html");
+  const output=site?join(dest,"dist"):dest;
+  if(site) {
+    // Only the standalone viewer, social preview and WebGL fallback go live.
+    rmSync(output,{recursive:true,force:true});
+    mkdirSync(join(output,"assets"),{recursive:true});
+    for(const name of ["assets/kern.png","renders.html"])
+      copyFileSync(join(dest,name),join(output,name));
+    for(const name of gallery)
+      copyFileSync(join(dest,"assets/renders",name),join(output,name));
+  }
+  const file=join(output,dev?"dev.html":"index.html");
   if(!dev) writeFileSync(model,bytes);
   writeFileSync(file,html.replace("/* SCRIPT */",()=>script.replace(/<\/script/gi,"<\\/script")));
   console.log({file,glb:bytes.length,pageScript:js.outputFiles[0].contents.length});

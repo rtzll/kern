@@ -94,6 +94,22 @@ node viewer/check.js
 
 The browser checks use temporary profiles. They exercise both builds, including keyboard navigation, the cutaway, saved progress, reduced motion and operation without browser storage.
 
+## Website
+
+Cloudflare Workers Builds watches `main` on GitHub. Each push runs `npm run build` and, if the build and tests pass, `npm run deploy`. Only `dist/` goes live at [kern.christianrotzoll.com](https://kern.christianrotzoll.com/).
+
+To check the deployment locally, use Node.js 26 and Baku as above:
+
+```sh
+npm ci
+npm run build
+npm run deploy -- --dry-run
+```
+
+The site build regenerates the model and viewer from source. On Linux x86-64, if `ba` is missing, the build downloads Baku 0.7.5 and verifies its SHA-256 checksum. The WebGL fallback uses the two stills and video in `assets/renders/`. To refresh them, run `./rebuild.sh --renders` and copy `Kern-assembled.png`, `Kern-exploded.png` and `Kern.mp4` into that directory.
+
+To host a fork, change the Worker name and domain in [cloudflare.config.ts](cloudflare.config.ts) and the social URLs in [viewer/page.html](viewer/page.html).
+
 ## Remake the demo
 
 The keys type a short message. Watch the orange highlights to read it. The MP4 uses the viewer’s mechanical sounds in stereo. The looping GIF is silent.

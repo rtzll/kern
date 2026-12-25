@@ -8,8 +8,14 @@
 *.blend*
 *.png
 !/assets/kern.png
+!/assets/renders/*.png
+!/assets/renders/Kern.mp4
 /.work/
+/dist/
+/.cloudflare/
+/node_modules/
 /viewer/node_modules/
 
 # Keep this project's npm dependencies reproducible.
+!/package-lock.json
 !/viewer/package-lock.json

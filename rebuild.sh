@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-if [[ $# -gt 1 || ( $# -eq 1 && ${1:-} != --renders ) ]]; then
-  echo "Usage: ./rebuild.sh [--renders]" >&2
+if [[ $# -gt 1 || ( $# -eq 1 && ${1:-} != --renders && ${1:-} != --site ) ]]; then
+  echo "Usage: ./rebuild.sh [--renders|--site]" >&2
   exit 2
 fi
 
@@ -15,6 +15,7 @@ params=$(node -p 'JSON.stringify({root:process.cwd()})')
 run() {
   ba --session "$session" "$@" >> .work/build.jsonl || {
     echo "Baku failed during $1. See .work/build.jsonl for details." >&2
+    tail -c 2048 .work/build.jsonl >&2
     return 1
   }
 }
@@ -37,5 +38,9 @@ if [[ ${1:-} == --renders ]]; then
 fi
 
 echo "Bundling the offline viewer…"
-node viewer/build.cjs
-printf 'Open %s/index.html in your browser.\n' "$PWD"
+if [[ ${1:-} == --site ]]; then
+  node viewer/build.cjs --site
+else
+  node viewer/build.cjs
+  printf 'Open %s/index.html in your browser.\n' "$PWD"
+fi

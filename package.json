@@ -1,0 +1,15 @@
+{
+  "name": "kern",
+  "description": "An interactive 62-key split mechanical keyboard.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "bash scripts/build-site.sh",
+    "test": "node --test viewer/*.test.js",
+    "deploy": "cf deploy dist"
+  },
+  "devDependencies": {
+    "cf": "1.2.0"
+  }
+}
