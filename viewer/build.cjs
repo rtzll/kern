@@ -99,8 +99,10 @@ async function main() {
   const script=js.outputFiles[0].text;
   if(!dev && /["']RESET["']|kern\.finishes\.dev|localStorage\.removeItem\(/.test(script))
     throw Error("Development controls in release bundle");
+  const favicon = "assets/favicon.svg";
   // Keep the complete texts in the document even if the script fails to load.
   const html = readFileSync(join(__dirname,"page.html"),"utf8")
+    .replace("FAVICON_URL",site ? favicon : "data:image/svg+xml;base64,"+readFileSync(join(dest,favicon),"base64"))
     .replace("SOUND_PACK_URL",()=>source)
     .replace("<!-- LICENCES -->",()=>notices.map(([title,body])=>
       `<details><summary>${title}</summary><pre>${escape(body)}</pre></details>`).join("\n"));
@@ -109,7 +111,7 @@ async function main() {
     // Only the standalone viewer, social preview and WebGL fallback go live.
     rmSync(output,{recursive:true,force:true});
     mkdirSync(join(output,"assets"),{recursive:true});
-    for(const name of ["assets/kern.png","renders.html"])
+    for(const name of ["assets/kern.png",favicon,"renders.html"])
       copyFileSync(join(dest,name),join(output,name));
     for(const name of gallery)
       copyFileSync(join(dest,"assets/renders",name),join(output,name));
