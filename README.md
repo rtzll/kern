@@ -14,7 +14,7 @@ Install [Baku](https://github.com/anomalyco/baku) (`ba` on your `PATH`) and Node
 ./rebuild.sh
 ```
 
-Open the generated `index.html` in a browser with WebGL 2. This single file includes the model, Three.js, the switch sounds and the licences. It runs offline. The first build needs access to npm unless the packages are cached. Tested on macOS with Baku 0.7.5, Blender 5.3 and Node.js 26.
+Open the generated `index.html` in a browser with WebGL 2. This single file includes the model, Three.js, the switch sounds and the licences. It runs offline. Node.js 26 runs the TypeScript build scripts directly. The first build needs access to npm unless the packages are cached. Tested on macOS with Baku 0.7.5, Blender 5.3 and Node.js 26.
 
 On the first visit in a tab the keycaps lift briefly, then settle back onto the switches. Click, drag or type to take over. The keyboard stays assembled on load with reduced motion enabled.
 
@@ -46,7 +46,7 @@ Keystrokes stay in the browser. Kern keeps no typing history. It saves the finis
 
 The viewer plays separate recordings for the downstroke and return of each key. The two thumb bars share a recording with different pitches and a 3 ms offset. As you lift the caps the strikes get shorter and brighter. Lift the switches out of the plate and the case resonance drops away. The cable, spring, brass weights and case use synthesised sounds.
 
-Keyboard sounds from Mechvibes (https://mechvibes.com). The [Cherry MX Brown (PBT) recordings](https://github.com/hainguyents13/mechvibes/tree/7074575c7af03f9ea644e8fee3cdbd564b453a0f/soundpacks/keyboard/cherrymx-brown-pbt) are © Hai Nguyen, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The clips were trimmed, aligned, equalised, levelled, mixed to mono and resampled. [Credits](viewer/audio/credits.txt) are embedded in the standalone file. [The optional preparation script](viewer/audio/prepare.py) documents the edits. The normal build uses the included WAV and needs no audio tools or downloads.
+Keyboard sounds from Mechvibes (https://mechvibes.com). The [Cherry MX Brown (PBT) recordings](https://github.com/hainguyents13/mechvibes/tree/7074575c7af03f9ea644e8fee3cdbd564b453a0f/soundpacks/keyboard/cherrymx-brown-pbt) are © Hai Nguyen, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The clips were trimmed, aligned, equalised, levelled, mixed to mono and resampled. [Credits](viewer/audio/credits.txt) are embedded in the standalone file. [The optional preparation script](viewer/audio/prepare.py) documents the edits. The builds use the included FLAC, a lossless copy of that WAV, and need no audio tools.
 
 ## Follow a keystroke
 
@@ -58,45 +58,46 @@ On a physical keyboard the controller scans a matrix and filters brief contact b
 
 `scene/kern.js` builds the geometry and animation in Blender. `scene/chalk.js` defines the tray, removable grid and keycap profile. One unit equals a 19.05 mm key pitch. `scene/check.js` checks framing and clearances between moving parts across all 144 frames and samples the cable length and socket positions. `scene/finish.js` saves `Kern.blend` at frame 75. Save manual Blender edits under a different name: the next rebuild replaces this file.
 
-`scene/export.js` exports the assembled geometry, both poses and the extended cable into `.work/`. `viewer/build.cjs` uses them to generate `Kern.glb` and embed it in `index.html`.
+`scene/export.js` exports the assembled geometry, both poses and the extended cable into `.work/`. `viewer/build.ts` uses them to generate `Kern.glb` and embed a compressed copy in `index.html`. `Kern.glb` stays plain glTF for other tools. The viewer’s copy ([viewer/model.ts](viewer/model.ts)) snaps vertices to about 5 µm and uses `EXT_meshopt_compression`.
 
 The viewer adds the interactive details at runtime. The standalone GLB and optional Blender renders show the assembly animation in the original finish.
 
-- `viewer/layout.js` fits the 8.62-pitch lead between the moving plugs, including during a pluck. `viewer/parts.js` calculates individual key and switch positions directly from the slider so separation can reverse at any point.
-- `viewer/input.js` handles physical keys, modifiers and symbol pairs. `viewer/play.js` maps these and pointer gestures to the model. `viewer/sound.js` mixes the recordings and material resonances according to key position, separation and contact with the case.
-- `viewer/stroke.js` controls travel and contact timing. `viewer/signal.js` adds the plate deflection and the highlighted circuit.
-- `viewer/inspection.js` pairs the selected keycap with an illustrative switch cutaway on a small test board. `viewer/optics.js` aligns the two views during the camera move and focuses on the spring and contacts.
-- `viewer/finish.js` generates the plastic grain, brushed metal, interior mouldings and underside marks locally.
-- `viewer/palettes.js` defines each finish. `viewer/editions.js` applies it to the board and cutaway. `viewer/switcher.js` keeps the controls and saved collection in sync.
+- `viewer/layout.ts` fits the 8.62-pitch lead between the moving plugs, including during a pluck. `viewer/parts.ts` calculates individual key and switch positions directly from the slider so separation can reverse at any point.
+- `viewer/input.ts` handles physical keys, modifiers and symbol pairs. `viewer/play.ts` maps these and pointer gestures to the model. `viewer/sound.ts` mixes the recordings and material resonances according to key position, separation and contact with the case.
+- `viewer/stroke.ts` controls travel and contact timing. `viewer/signal.ts` adds the plate deflection and the highlighted circuit.
+- `viewer/inspection.ts` pairs the selected keycap with an illustrative switch cutaway on a small test board. `viewer/optics.ts` aligns the two views during the camera move and focuses on the spring and contacts.
+- `viewer/finish.ts` generates the plastic grain, brushed metal, interior mouldings and underside marks locally.
+- `viewer/palettes.ts` defines each finish. `viewer/editions.ts` applies it to the board and cutaway. `viewer/switcher.ts` keeps the controls and saved collection in sync.
 
 With reduced motion enabled, the viewer skips the camera flight, automatic layer animation, spins, inertia and rebound. The slider, physical typing, direct dragging and contact indicator remain available.
 
 After editing only the viewer code or HTML template, reuse the existing exports:
 
 ```sh
-node viewer/build.cjs
+node viewer/build.ts
 ```
 
 The generated scene, model, viewer and optional Blender renders are ignored by Git. Baku’s build log is in `.work/build.jsonl`.
 
 ## Development and checks
 
-After the regular build, `node viewer/build.cjs --dev` creates `dev.html` from the existing `Kern.glb`. This copy uses separate local storage. Share only `index.html` for the standalone viewer.
+After the regular build, `node viewer/build.ts --dev` creates `dev.html` from the existing `Kern.glb`. This copy uses separate local storage. Share only `index.html` for the standalone viewer.
 
-Run the unit tests and the offline desktop and touch checks from the project root:
+Run the type check, unit tests and the offline desktop and touch checks from the project root:
 
 ```sh
-node --test viewer/*.test.js
+npm run typecheck
+npm test
 viewer/node_modules/.bin/playwright-core install chromium --only-shell
-node viewer/build.cjs --dev
-node viewer/check.js
+node viewer/build.ts --dev
+node viewer/check.ts
 ```
 
 The browser checks use temporary profiles. They exercise both builds, including keyboard navigation, the cutaway, saved progress, reduced motion and operation without browser storage.
 
 ## Website
 
-Cloudflare Workers Builds watches `main` on GitHub. Each push runs `npm run build` and, if the build and tests pass, `npm run deploy`. Only `dist/` goes live at [kern.christianrotzoll.com](https://kern.christianrotzoll.com/).
+Cloudflare Workers Builds watches `main` on GitHub. Each push runs `npm run build` and, if the build, type check and tests pass, `npm run deploy`. Only `dist/` goes live at [kern.christianrotzoll.com](https://kern.christianrotzoll.com/). Unlike the offline `index.html`, the site downloads the model and recordings as separate, content-hashed files.
 
 To check the deployment locally, use Node.js 26 and Baku as above:
 
@@ -118,10 +119,10 @@ After the regular build, install FFmpeg and gifsicle. Run the first command once
 
 ```sh
 viewer/node_modules/.bin/playwright-core install chromium --only-shell
-node viewer/demo/render.js
+node viewer/demo/render.ts
 ```
 
-Edit [the keystrokes and pauses](viewer/demo/score.js) or [the camera move](viewer/demo/film.js). Run `node viewer/demo/render.js --proof` for a contact sheet in `.work/proof/proof.png`. The full render captures 750 frames at 1920 × 1280 and 60 fps, then writes `assets/demo/hero.mp4` and `assets/demo/hero.gif`. Allow about 2 GB for temporary frames in `.work/demo/`.
+Edit [the keystrokes and pauses](viewer/demo/score.ts) or [the camera move](viewer/demo/film.ts). Run `node viewer/demo/render.ts --proof` for a contact sheet in `.work/proof/proof.png`. The full render captures 750 frames at 1920 × 1280 and 60 fps, then writes `assets/demo/hero.mp4` and `assets/demo/hero.gif`. Allow about 2 GB for temporary frames in `.work/demo/`.
 
 ## Optional renders
 

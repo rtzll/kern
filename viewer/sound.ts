@@ -1,14 +1,52 @@
-import {MathUtils,Vector3} from "three";
-import recording from "./audio/mx-brown.wav";
+import {MathUtils,Vector3,type Camera} from "three";
+import recording from "./audio/mx-brown.flac";
 import codes from "./audio/keys.json";
+import type {Key,Side} from "./types.ts";
+
+/** An offline render supplies its own clock, randomness and audio graph. */
+export interface Take {
+  audio: OfflineAudioContext;
+  now: () => number;
+  random: () => number;
+}
+
+export interface Sound {
+  (key:Key,release?:boolean,delay?:number): void;
+  damp(side:Side|null|undefined): void;
+  brass(side:Side,x:number): void;
+  pluck(tension:number,power:number,x:number): void;
+  snap(closed:boolean): void;
+  spin(pan:number): void;
+  slide(speed:number,x:number): void;
+  pose(next:number,detail:boolean,silent?:boolean): void;
+  /** Fetch the recordings ahead of the first unmute, if they aren't embedded. */
+  preload(): void;
+  dispose(): void;
+}
+type Bank=Record<string,AudioBuffer>;
+type Mode=[hz:number,amplitude:number,decay:number];
+
+let download:Promise<ArrayBuffer>|undefined;
+function recorded() {
+  if(typeof recording!=="string") return Promise.resolve(recording.buffer);
+  const url=recording;
+  return download??=fetch(url).then(response=>{
+    if(!response.ok) throw Error("Sound download failed: "+response.status);
+    return response.arrayBuffer();
+  }).catch(error=>{
+    download=undefined;
+    throw error;
+  });
+}
 
 // Keyboard sounds from Mechvibes (https://mechvibes.com). See audio/credits.txt.
 // Decode once on audio unlock. Slice by fraction of the decoded length because
 // Web Audio resamples to the device rate, which may be 44.1, 48 or 96 kHz.
-async function loadKeys(context,bank) {
-  const buffer=await context.decodeAudioData(recording.buffer);
+async function loadKeys(context:BaseAudioContext,bank:Bank) {
+  // Decoding takes ownership of the bytes, so keep the cached copy whole.
+  const buffer=await context.decodeAudioData((await recorded()).slice(0));
   const samples=buffer.getChannelData(0);
-  const boundary=i=>Math.round(i*buffer.length/(2*codes.length));
+  const boundary=(i:number)=>Math.round(i*buffer.length/(2*codes.length));
   for(const [i,code] of codes.entries()) {
     for(const release of [0,1]) {
       const index=2*i+release;
@@ -22,7 +60,7 @@ async function loadKeys(context,bank) {
 
 // Additional material resonances: [Hz, amplitude, decay in seconds]. Keep
 // the housing and plate short; only the loose parts should ring out.
-const modes={
+const modes:Record<string,Mode[]>={
   plastic:[[396,.46,.008],[948,.23,.004],[3030,.14,.002]],
   wire:[[1780,.18,.016],[3312,.09,.009]],
   switch:[[974,.42,.003],[2417,.16,.002],[4230,.13,.001]],
@@ -33,7 +71,7 @@ const modes={
   cord:[[108,.48,.096],[216,.19,.061],[326,.13,.035],[542,.08,.019]],
   seat:[[122,.62,.042],[267,.33,.022],[597,.21,.017],[1867,.14,.006]]
 };
-function sample(context,name,partials,random) {
+function sample(context:BaseAudioContext,name:string,partials:Mode[],random:()=>number) {
   const rate=context.sampleRate;
   const seconds=Math.max(...partials.map(m=>m[2]))*6;
   const buffer=context.createBuffer(1,Math.ceil(rate*seconds),rate);
@@ -52,24 +90,28 @@ function sample(context,name,partials,random) {
   return buffer;
 }
 
-export function switchSound(button,camera,take) {
+export function switchSound(button:HTMLButtonElement,camera:Camera,take?:Take):Sound {
   const random=take?.random??Math.random;
-  const bank={},buses={},point=new Vector3();
-  let context,master,ready,enabled=false,damped=null,amount=0,macro=false,drag;
+  const bank:Bank={},buses:Partial<Record<Side,GainNode>>={},point=new Vector3();
+  // All four are created together on the first unmute, before anything can play.
+  let context!:BaseAudioContext,master!:GainNode,ready:Promise<void>|undefined;
+  let enabled=false,damped:Side|null|undefined=null,amount=0,macro=false;
+  let drag:{src:AudioBufferSourceNode,gain:GainNode,pan:StereoPannerNode}|null=null;
+  const resume=()=>(context as AudioContext).resume();
   const {smoothstep,clamp}=MathUtils;
-  function voice(name,level,pitch,pan=0,delay=0,side=null) {
+  function voice(name:string,level:number,pitch:number,pan=0,delay=0,side:Side|null=null) {
     if(!enabled || level<.002) return;
     const source=context.createBufferSource(),gain=context.createGain(),panner=context.createStereoPanner();
     source.buffer=bank[name];
     source.playbackRate.value=pitch;
     panner.pan.value=clamp(pan,-.9,.9);
     gain.gain.value=level;
-    source.connect(gain).connect(panner).connect(buses[side]||master);
+    source.connect(gain).connect(panner).connect((side && buses[side])||master);
     source.start((take?take.now()/1000:context.currentTime)+delay);
   }
-  function play(key,release=false,delay=0) {
+  const play=((key:Key,release=false,delay=0)=>{
     if(!enabled) return;
-    if(!take && context.state==="suspended") context.resume();
+    if(!take && context.state==="suspended") resume();
     const side=key.side;
     const cap=1-smoothstep(amount,.015,.27);
     const anchor=cap>.5?key.cap:key.socket;
@@ -82,7 +124,7 @@ export function switchSound(button,camera,take) {
     // The two thumb bars share one recording. Offset the shorter bar slightly
     // so the physical Space key produces one wide, uneven impact.
     const scale=space ? (side==="L" ? .86 : 1.06) : 1;
-    const clip=code=>release?code+"Up":code;
+    const clip=(code:string)=>release?code+"Up":code;
     if(space && side==="R") delay+=.003;
     voice(clip(key.code),level*cap*(space ? 1.32 : 1.8),pitch*scale,pan,delay);
     // Keep an immediate attack. With the parts apart there's time to hear
@@ -90,7 +132,7 @@ export function switchSound(button,camera,take) {
     if(!macro && !release && key.lag>0) {
       const age=(take??performance).now()-key.since;
       const weight=key.lag/38;
-      const at=t=>delay+Math.max(0,t-age)/1000;
+      const at=(t:number)=>delay+Math.max(0,t-age)/1000;
       if(age<key.contactAt) voice("switch",.27*weight,1.45*pitch,pan,at(key.contactAt));
       if(age<key.bottomAt) voice("switch",.22*weight,pitch,pan,delay);
       delay=at(key.bottomAt);
@@ -106,11 +148,11 @@ export function switchSound(button,camera,take) {
     const body=level*plate*(release ? .6 : 1.45);
     voice("plate",body*(.10+.08*edge),pitch,pan,impact,side);
     voice("case",body*(space ? .39 : .32-.09*edge),pitch*scale,pan,impact+.001,side);
-  }
+  }) as Sound;
   // Damping applies to rings still sounding as well as future impacts.
   play.damp=side=>{
     damped=side;
-    if(context) for(const [id,bus] of Object.entries(buses))
+    if(ready) for(const [id,bus] of Object.entries(buses))
       bus.gain.setTargetAtTime(id===side ? .12 : 1,context.currentTime,.009);
   };
   play.brass=(side,x)=>{
@@ -151,9 +193,9 @@ export function switchSound(button,camera,take) {
     amount=next; macro=detail;
     if(!enabled || silent || prev===next) return;
     const opening=next>prev;
-    const crossed=t=>opening?prev<t&&next>=t:prev>=t&&next<t;
+    const crossed=(t:number)=>opening?prev<t&&next>=t:prev>=t&&next<t;
     let count=0;
-    function tick(t,name,pitch,volume,pan=0) {
+    function tick(t:number,name:string,pitch:number,volume:number,pan=0) {
       if(!crossed(t) || count>=6) return;
       voice(name,volume,pitch*(opening?1.17:.96),pan,count++*.006);
     }
@@ -166,9 +208,11 @@ export function switchSound(button,camera,take) {
   };
   button.onclick=async()=>{
     try {
-      if(!context) {
+      if(!ready) {
         context=take?.audio??new AudioContext({latencyHint:"interactive"});
         ready=loadKeys(context,bank);
+        // Awaited below. Don't report it twice if setup fails first.
+        ready.catch(()=>{});
         master=context.createGain();
         master.gain.value=0;
         // Simultaneous impacts can add up on a chord. Round only the loudest
@@ -179,7 +223,7 @@ export function switchSound(button,camera,take) {
           return Math.abs(x)<=.6 ? x : Math.sign(x)*(.6+.34*Math.tanh((Math.abs(x)-.6)/.34));
         });
         master.connect(limiter).connect(context.destination);
-        for(const side of ["L","R"]) {
+        for(const side of ["L","R"] as const) {
           buses[side]=context.createGain();
           buses[side].connect(master);
         }
@@ -193,7 +237,7 @@ export function switchSound(button,camera,take) {
           noise[i]=low;
         }
       }
-      if(!enabled) await Promise.all([!take && context.resume(),ready]);
+      if(!enabled) await Promise.all([!take && resume(),ready]);
       if(enabled) play.slide(0,0);
       enabled=!enabled;
       master.gain.setTargetAtTime(enabled ? .25 : 0,context.currentTime,.005);
@@ -209,6 +253,12 @@ export function switchSound(button,camera,take) {
       button.title="Audio unavailable in this browser";
       button.disabled=true;
     }
+  };
+  play.preload=()=>{ void recorded().catch(()=>{}); };
+  play.dispose=()=>{
+    enabled=false;
+    button.onclick=null;
+    if(!take && context) void (context as AudioContext).close();
   };
   return play;
 }

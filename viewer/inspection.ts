@@ -1,22 +1,30 @@
 import * as THREE from "three";
 import {RoundedBoxGeometry} from "three/addons/geometries/RoundedBoxGeometry.js";
-import {finish,projectGrain} from "./finish.js";
-import {contactSensor} from "./stroke.js";
+import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
+import {finish,projectGrain} from "./finish.ts";
+import {contactSensor} from "./stroke.ts";
+import {isPart,nodeData,type Key,type Part} from "./types.ts";
+import type {Sound} from "./sound.ts";
+
+type Material=THREE.MeshStandardMaterial;
+type Palette=Record<"black"|"nylon"|"grey"|"pearl"|"porcelain"|"orange"|"gold"|"steel"|"copper"|"wire",Material>;
+type Shadow=(width:number,depth?:number)=>THREE.Mesh<THREE.PlaneGeometry,THREE.MeshBasicMaterial>;
+export type Inspection=ReturnType<typeof createInspection>;
 
 // A section through a single switch. The front wall is omitted so that
 // the moving leaf and spring can be seen with the housing still in place.
-const plastic=(color,roughness=.38)=>finish(new THREE.MeshStandardMaterial({color,roughness}),"plastic",.12);
-const metal=(color,roughness=.24)=>finish(new THREE.MeshStandardMaterial({color,roughness,metalness:.84}),"metal",.23);
+const plastic=(color:number,roughness=.38)=>finish(new THREE.MeshStandardMaterial({color,roughness}),"plastic",.12);
+const metal=(color:number,roughness=.24)=>finish(new THREE.MeshStandardMaterial({color,roughness,metalness:.84}),"metal",.23);
 const smooth=THREE.MathUtils.smoothstep;
 const tau=Math.PI*2;
 
-function group(parent,name) {
+function group(parent:THREE.Object3D,name:string) {
   const g=new THREE.Group();
   g.name=name;
   parent.add(g);
   return g;
 }
-function mesh(parent,geometry,material,x,y,z) {
+function mesh(parent:THREE.Object3D,geometry:THREE.BufferGeometry,material:Material,x:number,y:number,z:number) {
   const o=new THREE.Mesh(geometry,material);
   if(material.normalMap) projectGrain(geometry,material.metalness>.5);
   o.position.set(x,y,z);
@@ -24,21 +32,49 @@ function mesh(parent,geometry,material,x,y,z) {
   parent.add(o);
   return o;
 }
-function block(g,m,x,y,z,w,h,d,r=.005) {
+function block(g:THREE.Object3D,m:Material,x:number,y:number,z:number,w:number,h:number,d:number,r=.005) {
   return mesh(g,new RoundedBoxGeometry(w,h,d,3,r),m,x,y,z);
 }
-function cylinder(g,m,x,y,z,r,h,sides=48) {
+function cylinder(g:THREE.Object3D,m:Material,x:number,y:number,z:number,r:number,h:number,sides=48) {
   return mesh(g,new THREE.CylinderGeometry(r,r,h,sides),m,x,y,z);
 }
-function rim(g,m,x,y,z,r,wire) {
+function rim(g:THREE.Object3D,m:Material,x:number,y:number,z:number,r:number,wire:number) {
   const o=mesh(g,new THREE.TorusGeometry(r,wire,12,56),m,x,y,z);
   o.rotation.x=Math.PI/2;
   return o;
 }
 
+// The parts of a group only move together, so draw each material once. See
+// through parts keep their own depth sorting, and animated meshes opt out.
+function batch(g:THREE.Object3D) {
+  const batches=new Map<Material,Part[]>();
+  for(const o of g.children) {
+    if(!isPart(o) || o.material.transparent || nodeData(o).moves) continue;
+    const parts=batches.get(o.material);
+    if(parts) parts.push(o);
+    else batches.set(o.material,[o]);
+  }
+  for(const [material,meshes] of batches) {
+    if(meshes.length<2) continue;
+    const parts=meshes.map(o=>{
+      const geometry=o.geometry;
+      // Rounded boxes are unindexed; merging needs every part indexed alike.
+      if(!geometry.index) geometry.setIndex(Array.from({length:geometry.attributes.position.count},(_,i)=>i));
+      o.updateMatrix();
+      // Grain was projected in the part's own coordinates and stays put.
+      return geometry.applyMatrix4(o.matrix);
+    });
+    const merged=new THREE.Mesh(mergeGeometries(parts),material);
+    merged.castShadow=merged.receiveShadow=true;
+    g.remove(...meshes);
+    g.add(merged);
+    for(const part of parts) part.dispose();
+  }
+}
+
 // Silver mask and traces on a small breakout board. The underside and
 // edges are separate solids so the copper layers survive a low camera angle.
-function board(g,p) {
+function board(g:THREE.Object3D,p:Palette) {
   const green=plastic(0x08605b,.31);
   const core=plastic(0x17413b);
   block(g,p.black,0,-.146,0,1.15,.106,1.15,.05);
@@ -48,7 +84,7 @@ function board(g,p) {
   block(g,green,0,-.012,0,1.17,.024,1.17,.011);
   const art=document.createElement("canvas");
   art.width=art.height=1024;
-  const ctx=art.getContext("2d");
+  const ctx=art.getContext("2d")!;
   ctx.lineWidth=4;
   ctx.strokeStyle="#bce9d5";
   ctx.beginPath(); ctx.roundRect(146,146,732,732,43); ctx.stroke();
@@ -112,7 +148,7 @@ function board(g,p) {
   const trace=metal(0x549580,.46);
   trace.emissive.set(0xff740a);
   trace.emissiveIntensity=0;
-  function path(points) {
+  function path(points:[number,number][]) {
     for(let i=1;i<points.length;i++) {
       const [x,z]=points[i-1],[u,v]=points[i];
       block(g,trace,(x+u)/2,.003,(z+v)/2,Math.hypot(u-x,v-z)+.005,.002,.012,.001)
@@ -128,7 +164,7 @@ function board(g,p) {
   return {led,trace};
 }
 
-function housing(base,cover,p) {
+function housing(base:THREE.Object3D,cover:THREE.Object3D,p:Palette) {
   block(base,p.black,0,.065,0,.711,.074,.707,.026);
   block(base,p.nylon,0,.102,0,.699,.027,.695,.012);
   block(base,p.black,0,.195,-.315,.706,.221,.081,.016);
@@ -168,7 +204,7 @@ function housing(base,cover,p) {
   block(cover,p.gold,0,.54,-.208,.19,.012,.033);
 }
 
-function internals(base,stem,p) {
+function internals(base:THREE.Object3D,stem:THREE.Object3D,p:Palette) {
   // The travelling plunger rides on the return spring. A fixed pin in the
   // lower well and a second pin on the slider keep the coil centred.
   block(stem,p.orange,0,.437,0,.251,.086,.238,.015);
@@ -193,23 +229,25 @@ function internals(base,stem,p) {
   block(leaf,p.gold,-.017,.196,0,.058,.018,.089).rotation.z=.39;
   const contacts=p.gold.clone();
   contacts.emissive.set(0xff770c);
-  for(const [g,x,y,z] of [[base,-.229,.254,.048],[leaf,-.016,.146,0]]) {
+  for(const [g,x,y,z] of [[base,-.229,.254,.048],[leaf,-.016,.146,0]] as const) {
     cylinder(g,contacts,x,y,z,.03,.021).rotation.z=Math.PI/2;
   }
   const bottom=.139, span=.249;
-  class Helix extends THREE.Curve {
-    getPoint(t,point=new THREE.Vector3()) {
+  class Helix extends THREE.Curve<THREE.Vector3> {
+    getPoint(t:number,point=new THREE.Vector3()) {
       const a=tau*(6.5*t-.25);
       return point.set(.101*Math.cos(a),span*t,.101*Math.sin(a));
     }
   }
   const tube=new THREE.TubeGeometry(new Helix(),312,.0082,12,false);
   const spring=mesh(base,tube,p.wire,0,bottom,0);
-  const {position,uv}=tube.attributes;
+  const position=tube.attributes.position as THREE.BufferAttribute,uv=tube.attributes.uv;
   const original=position.array.slice();
   position.setUsage(THREE.DynamicDrawUsage);
   spring.frustumCulled=false;
-  return (press,release,closed,wobble)=>{
+  nodeData(spring).moves=true;
+  batch(leaf);
+  return (press:number,release:number,closed:boolean,wobble:number)=>{
     contacts.emissiveIntensity=closed ? .86 : 0;
     leaf.rotation.z=closed ? .235 : .177*smooth(press,.32,.61);
     spring.position.y=bottom+release*.26;
@@ -223,7 +261,7 @@ function internals(base,stem,p) {
   };
 }
 
-export function createInspection(shadow,play,copyCap) {
+export function createInspection(shadow:Shadow,play:Sound,copyCap:(key:Key)=>THREE.Object3D) {
   const root=new THREE.Group();
   root.name="Kern   Switch section";
   const pcb=group(root,"Switch tester"), base=group(root,"Lower housing");
@@ -248,31 +286,33 @@ export function createInspection(shadow,play,copyCap) {
     block(base,leak,s*.258,.154,-.219,.02,.026,.13,.005);
   }
   const compress=internals(base,stem,p);
+  for(const g of [pcb,base,cover,stem]) batch(g);
   const shade=shadow(1.16,1.16);
   shade.position.y=-.203;
   root.add(shade);
   const occlusion=shadow(.71,.71);
   occlusion.position.y=.002;
   pcb.add(occlusion);
-  let cap,key,sensor,amount=-1,depth=-1,moving=false,landed=false,returning=false;
-  const caps=new Map();
-  function choose(next) {
+  let cap!:THREE.Object3D,key!:Key,sensor!:ReturnType<typeof contactSensor>;
+  let amount=-1,depth=-1,moving=false,landed=false,returning=false;
+  const caps=new Map<Key,THREE.Object3D>();
+  function choose(next:Key) {
     if(key===next) return;
     if(cap) root.remove(cap);
     key=next;
     if(!caps.has(key)) caps.set(key,copyCap(key));
-    cap=caps.get(key);
+    cap=caps.get(key)!;
     root.add(cap);
     depth=-1;
     sensor=contactSensor();
     landed=returning=false;
   }
-  const lifts=a=>[.46*smooth(a,.65,1),smooth(a,.43,.92),.55*smooth(a,0,.33)+.83*smooth(a,.33,.91)];
-  function height(a) {
+  const lifts=(a:number)=>[.46*smooth(a,.65,1),smooth(a,.43,.92),.55*smooth(a,0,.33)+.83*smooth(a,.33,.91)];
+  function height(a:number) {
     const [foot,release,top]=lifts(a);
     return foot+release*.55+top;
   }
-  function update(a,now,reduced,night) {
+  function update(a:number,now:number,reduced:boolean,night:boolean) {
     // After a partial stroke, let the spring return from the actual
     // displacement instead of first snapping to the bottom of its travel.
     const elapsed=now-key.until;
@@ -295,11 +335,11 @@ export function createInspection(shadow,play,copyCap) {
     if(travel>=.97 && !landed) { play(key); landed=returning=true; }
     if(travel<.84) landed=false;
     if(travel<=.025 && returning) { play(key,true); returning=false; }
-    lamp.intensity=night ? .012+.18*registered : .071*registered;
-    led.emissiveIntensity=.03+registered*5.2;
+    lamp.intensity=night ? .012+.18*Number(registered) : .071*Number(registered);
+    led.emissiveIntensity=.03+Number(registered)*5.2;
     trace.emissiveIntensity=closed ? 1.3 : 0;
-    inside.intensity=night ? .081+.05*closed : 0;
-    leak.emissiveIntensity=night ? 1.24+.52*closed : 0;
+    inside.intensity=night ? .081+.05*Number(closed) : 0;
+    leak.emissiveIntensity=night ? 1.24+.52*Number(closed) : 0;
     if(pending || (!reduced && !key.held && key.pressure!=null && elapsed<56)) moving=true;
     if(depth===travel && a===amount) return false;
     amount=a;

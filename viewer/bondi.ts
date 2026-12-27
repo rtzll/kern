@@ -1,13 +1,22 @@
 import * as THREE from "three";
+import {materialData} from "./types.ts";
+
+// Linear light needs more than 8 bits per channel to stay free of banding.
+export function linearType(renderer:THREE.WebGLRenderer) {
+  const float=["EXT_color_buffer_float","EXT_color_buffer_half_float"]
+    .some(name=>renderer.extensions.has(name));
+  return float?THREE.HalfFloatType:THREE.UnsignedByteType;
+}
 
 // Draw the electronics once at low resolution. The mip levels give the
 // plastic a soft view through to the switches, without blurring the print.
-export function scattering(shells) {
+export function scattering(shells:THREE.Object3D[]) {
   const target=new THREE.WebGLRenderTarget(1,1,{
     generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter
   });
-  const size=new THREE.Vector2(),hidden=[];
-  function render(renderer,scene,camera) {
+  const size=new THREE.Vector2(),hidden:THREE.Object3D[]=[];
+  function render(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.Camera) {
+    target.texture.type=linearType(renderer);
     const previous=renderer.getRenderTarget();
     renderer.getDrawingBufferSize(size);
     const scale=Math.min(.5,1024/Math.max(size.x,size.y));
@@ -31,14 +40,14 @@ export function scattering(shells) {
 
 // Milky ice over the alphas, blue-green resin around the perimeter and
 // a clear polished skin over the satin inner moulding.
-export function bondi(original,texture) {
+export function bondi(original:THREE.MeshStandardMaterial,texture:THREE.Texture) {
   const cap=original.name.startsWith("PBT");
   const orange=original.name.endsWith("Vermilion");
   const ice=original.name.endsWith("Chalk") || original.name.endsWith("Plinth");
   const plate=original.name.startsWith("Titanium");
   const m=original.clone();
   m.transparent=true;
-  m.userData.solid=true;
+  materialData(m).solid=true;
   m.side=THREE.FrontSide;
   m.depthWrite=cap;
   m.metalness=0;
@@ -46,7 +55,7 @@ export function bondi(original,texture) {
   m.normalScale.setScalar(.058);
   m.opacity=plate ? .31 : orange ? .8 : ice && !cap ? .69 : .55;
   m.color.set(orange?0xff5508:ice?0xdeeff1:cap?0x11afc3:0x0096ae);
-  if(cap) m.userData.base=m.color.clone();
+  if(cap) materialData(m).base=m.color.clone();
   m.onBeforeCompile=shader=>{
     shader.uniforms.interior={value:texture};
     shader.uniforms.isCap={value:cap};
@@ -95,14 +104,14 @@ export function bondi(original,texture) {
 
 // The fine twist under the cable jacket follows the arc-length UVs, even
 // while the cord bends. The two plug collars are part of the plug mesh.
-export function jacket(original,plug,gilded=false) {
+export function jacket(original:THREE.MeshStandardMaterial,plug:boolean,gilded=false) {
   const m=original.clone();
   if(!gilded) m.color.set(plug?0xadd7db:0x007e98);
   m.roughness=.18;
   m.onBeforeCompile=shader=>{
     const collar=gilded?[.41,.21,.048]:[.004,.25,.32];
     const braid=gilded?[.95,.62,.22]:[.3,.72,.84];
-    shader.uniforms.jacketTint={value:new THREE.Vector3(...(plug?collar:braid))};
+    shader.uniforms.jacketTint={value:new THREE.Vector3().fromArray(plug?collar:braid)};
     shader.fragmentShader="uniform vec3 jacketTint;\n"+shader.fragmentShader;
     if(plug) {
       shader.vertexShader="varying float along;\n"+shader.vertexShader.replace(

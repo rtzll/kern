@@ -2,26 +2,35 @@ import * as THREE from "three";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";
-import {createKeyboard} from "./play.js";
-import {createLayout} from "./layout.js";
-import {dress} from "./finish.js";
-import {createInspection} from "./inspection.js";
-import {switchSound} from "./sound.js";
-import {createOptics} from "./optics.js";
+import {MeshoptDecoder} from "three/addons/libs/meshopt_decoder.module.js";
+import {createKeyboard} from "./play.ts";
+import {createLayout} from "./layout.ts";
+import {dress} from "./finish.ts";
+import {createInspection} from "./inspection.ts";
+import {switchSound,type Take} from "./sound.ts";
+import {createOptics} from "./optics.ts";
+import {isPart,nodeData,type Key,type Part,type Stage} from "./types.ts";
 
-const canvas = document.querySelector("canvas");
-const status = document.querySelector("#status");
-const range = document.querySelector("#explode");
-const controls = document.querySelector("footer");
+const canvas = document.querySelector("canvas")!;
+const status = document.querySelector<HTMLElement>("#status")!;
+const range = document.querySelector<HTMLInputElement>("#explode")!;
+const controls = document.querySelector("footer")!;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const $ = id => document.getElementById(id);
+const $ = (id:string) => document.getElementById(id)!;
 const rad = Math.PI / 180;
 
+// The offline page carries the model; the website downloads it on its own.
+async function packedModel() {
+  if(!MODEL_URL)
+    return new Blob([Uint8Array.from(atob(MODEL_DATA), c=>c.charCodeAt(0))]).stream();
+  const response = await fetch(MODEL_URL);
+  if(!response.ok || !response.body) throw Error("Model download failed: "+response.status);
+  return response.body;
+}
 async function load() {
-  const zipped = Uint8Array.from(atob(MODEL_DATA), c=>c.charCodeAt(0));
-  const stream = new Blob([zipped]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const stream = (await packedModel()).pipeThrough(new DecompressionStream("gzip"));
   const bytes = await new Response(stream).arrayBuffer();
-  return new GLTFLoader().parseAsync(bytes,"");
+  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes,"");
 }
 
 // A signed distance to the rounded footprint gives a tight contact edge
@@ -46,8 +55,8 @@ function shadowMap() {
   map.needsUpdate=true;
   return map;
 }
-let contact;
-function shadow(width,depth=5.72) {
+let contact:THREE.DataTexture|undefined;
+function shadow(width:number,depth=5.72) {
   contact??=shadowMap();
   const mesh=new THREE.Mesh(
     new THREE.PlaneGeometry(width*512/320,depth*432/240),
@@ -58,19 +67,25 @@ function shadow(width,depth=5.72) {
   return mesh;
 }
 
-function lightStudio(scene,renderer) {
-  const room=new RoomEnvironment();
-  for(const s of [-1,1]) {
-    const strip=new THREE.Mesh(new THREE.BoxGeometry(13,.25,.13),
-      new THREE.MeshBasicMaterial({color:new THREE.Color(21,22,24)}));
-    strip.position.set(s*1.5,9+s*3,s*10);
-    strip.rotation.y=s*.21;
-    room.add(strip);
+function lightStudio(scene:THREE.Scene,renderer:THREE.WebGLRenderer) {
+  // The reflections are rendered on the GPU, so a lost context takes them too.
+  function reflections() {
+    const room=new RoomEnvironment();
+    for(const s of [-1,1]) {
+      const strip=new THREE.Mesh(new THREE.BoxGeometry(13,.25,.13),
+        new THREE.MeshBasicMaterial({color:new THREE.Color(21,22,24)}));
+      strip.position.set(s*1.5,9+s*3,s*10);
+      strip.rotation.y=s*.21;
+      room.add(strip);
+    }
+    const pmrem=new THREE.PMREMGenerator(renderer);
+    const target=pmrem.fromScene(room,.025);
+    room.dispose();
+    pmrem.dispose();
+    scene.environment=target.texture;
+    return target;
   }
-  const pmrem=new THREE.PMREMGenerator(renderer);
-  scene.environment=pmrem.fromScene(room,.025).texture;
-  room.dispose();
-  pmrem.dispose();
+  let environment=reflections();
   scene.environmentIntensity=.56;
   const key=new THREE.DirectionalLight();
   key.position.set(-14,28,12);
@@ -85,7 +100,7 @@ function lightStudio(scene,renderer) {
   rim.position.set(6,7,-9);
   const fill=new THREE.HemisphereLight(0xf6f9ff,0xd4d0ca,.44);
   scene.add(key,key.target,rim,fill);
-  function lighting(night) {
+  function lighting(night:boolean) {
     scene.environmentIntensity=night ? .26 : .56;
     key.intensity=night ? 1 : 2.08;
     key.color.set(night?0xcad9ff:0xfff8ef);
@@ -95,7 +110,7 @@ function lightStudio(scene,renderer) {
     renderer.toneMappingExposure=night ? .75 : .76;
   }
   let close=false;
-  lighting.inspect=active=>{
+  lighting.inspect=(active:boolean)=>{
     if(active===close) return;
     close=active;
     const span=active?2.55:15;
@@ -107,23 +122,33 @@ function lightStudio(scene,renderer) {
     key.shadow.radius=active?5:3;
     renderer.shadowMap.needsUpdate=true;
   };
+  // The old GPU objects died with their context. Forget them, don't delete them.
+  lighting.restore=()=>{
+    environment=reflections();
+    key.shadow.map=null;
+    renderer.shadowMap.needsUpdate=true;
+  };
+  lighting.dispose=()=>{
+    environment.dispose();
+    key.shadow.dispose();
+  };
   lighting(false);
   return lighting;
 }
 
 // Approximate the occlusion between closely spaced keys without
 // a fullscreen postprocessing pass. The original GLB stays unmodified.
-function shadeSkirts(layer) {
-  const shaded=new Map();
+function shadeSkirts(layer:THREE.Object3D) {
+  const shaded=new Map<THREE.MeshStandardMaterial,THREE.MeshStandardMaterial>();
   layer.traverse(mesh=>{
-    if(!mesh.isMesh || !mesh.material.name.startsWith("PBT")) return;
+    if(!isPart(mesh) || !mesh.material.name.startsWith("PBT")) return;
     const g=mesh.geometry;
     if(!g.hasAttribute("color")) {
       g.computeBoundingBox();
       const {position,normal}=g.attributes;
       const colors=new Float32Array(position.count*3);
       for (let i=0;i<position.count;i++) {
-        const depth=g.boundingBox.max.y-position.getY(i);
+        const depth=g.boundingBox!.max.y-position.getY(i);
         const side=1-THREE.MathUtils.smoothstep(normal.getY(i),.3,1);
         const ao=1-side*(.045+.32*THREE.MathUtils.smoothstep(depth,0,.32));
         colors.fill(ao,i*3,i*3+3);
@@ -136,13 +161,28 @@ function shadeSkirts(layer) {
       m.vertexColors=true;
       shaded.set(mesh.material,m);
     }
-    mesh.material=shaded.get(mesh.material);
+    mesh.material=shaded.get(mesh.material)!;
+  });
+}
+
+// Shared geometry, materials and textures hear dispose() more than once,
+// which Three ignores.
+function disposeScene(scene:THREE.Object3D) {
+  scene.traverse(o=>{
+    const {geometry,material}=o as Partial<Part>;
+    geometry?.dispose();
+    if(!material) return;
+    for(const value of Object.values(material)) if(value instanceof THREE.Texture) value.dispose();
+    material.dispose();
   });
 }
 
 // An offline take advances the same scene one frame at a time. The regular
 // viewer uses browser input and requestAnimationFrame exclusively.
-export async function start(take) {
+export async function start(take?:Take) {
+  // Everything that listens on the page lets go when this aborts.
+  const teardown=new AbortController();
+  const {signal}=teardown;
   const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,2));
   renderer.shadowMap.enabled=true;
@@ -164,11 +204,13 @@ export async function start(take) {
   model.scale.setScalar(1/.01905);
   scene.add(model);
   const lighting=lightStudio(scene,renderer);
-  const groups=[],modules=[],shadows=[];
+  const groups:THREE.Object3D[]=[],modules:THREE.Object3D[]=[];
+  const shadows:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>[]=[];
   model.traverse(o=>{
-    if(o.userData.layer>0) groups.push(o);
-    if(o.userData.layer===0 && o.userData.side) modules.push(o);
-    if(o.isMesh) {
+    const {layer,side}=nodeData(o);
+    if(layer!==undefined && layer>0) groups.push(o);
+    if(layer===0 && side) modules.push(o);
+    if(isPart(o)) {
       dress(o);
       o.castShadow=o.receiveShadow=true;
       if(o.material.name.startsWith("Ink")) {
@@ -180,9 +222,9 @@ export async function start(take) {
     }
   });
   if(groups.length!==11 || modules.length!==2) throw Error("Incomplete keyboard model");
-  for(const o of groups) if(o.userData.layer===5) shadeSkirts(o);
+  for(const o of groups) if(nodeData(o).layer===5) shadeSkirts(o);
   for(const module of modules) {
-    const shade=shadow(module.userData.side==="L"?7.96:8.96);
+    const shade=shadow(nodeData(module).side==="L"?7.96:8.96);
     module.add(shade);
     shadows.push(shade);
   }
@@ -196,16 +238,16 @@ export async function start(take) {
   // the switches can be played while they're still seated in the plates.
   action.time=clip.duration;
   mixer.update(0);
-  const play=switchSound($("sound"),camera,take);
+  const play=switchSound($("sound") as HTMLButtonElement,camera,take);
   const layout=createLayout(modules,groups,closed,canvas,camera,()=>{
     keyboard.invalidate();
     renderer.shadowMap.needsUpdate=true;
     requestDraw();
   },play,reduced);
   shadows.push(layout.shade);
-  const stopMark=range.list.options[0];
+  const stopMark=(range.list as HTMLDataListElement).options[0];
   const capsOff=Number(stopMark.value)/100;
-  const positions={0:"Assembled",[stopMark.value]:stopMark.label,100:"Fully exploded"};
+  const positions:Record<string,string>={0:"Assembled",[stopMark.value]:stopMark.label,100:"Fully exploded"};
   range.style.setProperty("--stop",`${stopMark.value}%`);
   const stages=[
     {layer:2,start:.64,end:1},
@@ -214,20 +256,24 @@ export async function start(take) {
     {layer:5,start:0,end:capsOff}
   ];
   let height=0;
-  for(const stage of stages) {
-    stage.parts=groups.filter(g=>g.userData.layer===stage.layer);
-    stage.gap=stage.parts[0].position.y-height;
-    height+=stage.gap;
-  }
-  let amount=0, motion=0, preview=null, scheduled=0, inset=0, offset=0;
-  let detail=null, section=null, saved=null, capWidth=0, sectionAmount=capsOff;
+  const layers:Stage[]=stages.map(stage=>{
+    const parts=groups.filter(g=>nodeData(g).layer===stage.layer);
+    const gap=parts[0].position.y-height;
+    height+=gap;
+    return {...stage,parts,gap};
+  });
+  let amount=0, motion=0, preview:AbortController|null=null, scheduled=0, inset=0, offset=0;
+  let detail:ReturnType<typeof createInspection>|null=null, section:ReturnType<typeof createInspection>|null=null;
+  let saved:{amount:number,position:THREE.Vector3,target:THREE.Vector3,zoom:number,stem:boolean};
+  let capWidth=0, sectionAmount=capsOff;
   const middle=new THREE.Vector3();
-  const keyboard=createKeyboard({groups,canvas,camera,renderer,requestDraw,snapshot,reduced,lighting,layout,orbit,inspect,play,take});
+  const keyboard=createKeyboard({groups,canvas,camera,renderer,requestDraw,snapshot,reduced,lighting,layout,orbit,inspect,play,take,signal});
   const optics=createOptics(renderer,scene,camera,model,lighting,requestDraw,keyboard.renderScene);
   let lastFrame=0;
   function draw(now=performance.now()) {
     scheduled=0;
-    if(layout.settle(Math.min(32,now-lastFrame),reduced.matches,now)) resize();
+    // A frame's timestamp can predate a draw made by hand, such as snapshot().
+    if(layout.settle(THREE.MathUtils.clamp(now-lastFrame,0,32),reduced.matches,now)) resize();
     lastFrame=now;
     keyboard.update(now);
     const above=THREE.MathUtils.clamp((camera.position.y-orbit.target.y)/9,0,1);
@@ -251,7 +297,7 @@ export async function start(take) {
     optics.render(now,detail);
   }
   function requestDraw() {
-    if(!take && !scheduled) scheduled=requestAnimationFrame(draw);
+    if(!take && !scheduled && !signal.aborted) scheduled=requestAnimationFrame(draw);
   }
   // Capture the current pose before the finish changes. Copy immediately
   // after drawing so WebGL can still discard its buffer between frames.
@@ -277,7 +323,7 @@ export async function start(take) {
     cancelAnimationFrame(shelfFrame);
     if(end===shelfSpace) return;
     const start=shelfSpace,t0=performance.now();
-    function tick(now) {
+    function tick(now:number) {
       const t=reduced.matches?1:THREE.MathUtils.clamp((now-t0)/175,0,1);
       shelfSpace=THREE.MathUtils.lerp(start,end,1-(1-t)**3);
       resize();
@@ -285,11 +331,15 @@ export async function start(take) {
     }
     tick(t0);
   }
+  const drawn=new THREE.Vector2();
   function resize() {
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if(!w||!h) return;
-    if(w!==renderer.domElement.width/renderer.getPixelRatio() || h!==renderer.domElement.height/renderer.getPixelRatio())
-      renderer.setSize(w,h,false);
+    const ratio=Math.min(window.devicePixelRatio || 1,2);
+    if(ratio!==renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+    // Compare CSS sizes. The drawing buffer is rounded at 125% or 150%.
+    renderer.getSize(drawn);
+    if(w!==drawn.x || h!==drawn.y) renderer.setSize(w,h,false);
     const aspect=w/h;
     const vertical=11.6+8.8*THREE.MathUtils.smoothstep(amount,.25,1)+layout.extra;
     const horizontal=22.44+1.66*amount+2*layout.extra;
@@ -319,17 +369,18 @@ export async function start(take) {
     layout.pose(amount);
     // Accumulate vertical gaps from the base up to keep the parts in order.
     let lift=0;
-    for(const {start,end,gap,parts} of stages) {
+    for(const {start,end,gap,parts} of layers) {
       lift+=gap*THREE.MathUtils.smoothstep(amount,start,end);
       for(const part of parts) part.position.y=lift;
     }
-    keyboard.setSeparation(capLift(),amount,stages);
+    keyboard.setSeparation(capLift(),amount,layers);
     middle.set(0,.61+lift/2,-1.19*(1-capLift()));
   }
-  function pose(value,reset=false) {
+  const pan=new THREE.Vector3(),arm=new THREE.Vector3(),aim=new THREE.Spherical();
+  function pose(value:number,reset=false) {
     const previous=elevation();
-    const pan=orbit.target.clone().sub(middle);
-    const aim=new THREE.Spherical().setFromVector3(camera.position.clone().sub(orbit.target));
+    pan.copy(orbit.target).sub(middle);
+    aim.setFromVector3(arm.copy(camera.position).sub(orbit.target));
     amount=THREE.MathUtils.clamp(value,0,1);
     play.pose(amount,!!detail,reset);
     scene.environmentRotation.y=detail ? .14 : .43*THREE.MathUtils.smoothstep(amount,.5,1);
@@ -361,7 +412,7 @@ export async function start(take) {
     optics.cancel();
     stopMotion();
   }
-  const boardLabel=canvas.getAttribute("aria-label");
+  const boardLabel=canvas.getAttribute("aria-label")!;
   function prepareSection() {
     if(section) return;
     section=createInspection(shadow,play,keyboard.copyCap);
@@ -370,20 +421,20 @@ export async function start(take) {
     section.root.visible=false;
     scene.add(section.root);
   }
-  function inspect(key,stem=false) {
+  function inspect(key?:Key,stem=false) {
     stopMotion();
     const previous=camera.clone();
     if(!detail) {
       saved={amount,position:camera.position.clone(),target:orbit.target.clone(),zoom:camera.zoom,stem};
       prepareSection();
-      detail=section;
+      detail=section!;
       detail.choose(key||keyboard.last);
     } else {
       sectionAmount=amount;
       detail=null;
     }
     model.visible=!detail;
-    section.root.visible=!!detail;
+    section!.root.visible=!!detail;
     keyboard.setInspection(detail);
     $("inspect").setAttribute("aria-pressed",String(!!detail));
     $("inspect").setAttribute("aria-label",detail?"Back to keyboard":"Inspect switch");
@@ -398,7 +449,7 @@ export async function start(take) {
       orbit.target.copy(saved.target);
       orbit.update();
     }
-    if(!reduced.matches) optics.travel(section,!!detail,previous,saved.stem);
+    if(!reduced.matches) optics.travel(section!,!!detail,previous,saved.stem);
     else optics.cancel();
     canvas.focus({preventScroll:true});
   }
@@ -408,13 +459,13 @@ export async function start(take) {
       event.preventDefault();
       if(!event.repeat) inspect();
     }
-  },true);
-  function moveTo(target,immediate) {
+  },{capture:true,signal});
+  function moveTo(target:number,immediate:boolean) {
     stop();
     const start=performance.now(),from=amount;
     const duration=(detail?960:1340)*Math.abs(target-from);
     if(immediate||reduced.matches||duration<1) return pose(target);
-    function tick(now) {
+    function tick(now:number) {
       const t=reduced.matches?1:THREE.MathUtils.clamp((now-start)/duration,0,1);
       pose(from+(target-from)*t);
       if(t<1) motion=requestAnimationFrame(tick);
@@ -437,8 +488,8 @@ export async function start(take) {
     document.addEventListener("visibilitychange",finish,{signal});
     reduced.addEventListener("change",finish,{signal});
     const deadline=performance.now()+3200;
-    let last,elapsed=0;
-    function tick(now) {
+    let last:number|undefined,elapsed=0;
+    function tick(now:number) {
       // Allow a short shader warm-up, but skip a stalled preview on a
       // software renderer instead of moving the board much later.
       if(now>deadline) return finish();
@@ -452,7 +503,7 @@ export async function start(take) {
     }
     motion=requestAnimationFrame(tick);
   }
-  function zoom(scale) {
+  function zoom(scale:number) {
     stop();
     camera.zoom=THREE.MathUtils.clamp(camera.zoom*scale,orbit.minZoom,orbit.maxZoom);
     camera.updateProjectionMatrix();
@@ -489,7 +540,7 @@ export async function start(take) {
     }
     event.preventDefault();
     stop(); orbit.update();
-  });
+  },{signal});
   function fit() {
     optics.cancel();
     const bounds=controls.getBoundingClientRect();
@@ -497,15 +548,56 @@ export async function start(take) {
     inset=canvas.clientHeight-bounds.top-offset;
     resize();
   }
-  if(take) return {canvas,pose,middle,camera,draw};
-  new ResizeObserver(fit).observe(canvas);
-  new ResizeObserver(fitShelf).observe(shelf);
+  // Dragging the window to another screen changes the ratio, not the CSS size.
+  function watchRatio() {
+    matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
+      .addEventListener("change",()=>{ watchRatio(); resize(); },{once:true,signal});
+  }
+  // Three restores its own state. Rebuild what only lived on the GPU.
+  canvas.addEventListener("webglcontextrestored",()=>{
+    optics.restore();
+    lighting.restore();
+    requestDraw();
+  },{signal});
+  const observers:ResizeObserver[]=[];
+  let idle=0;
+  function dispose() {
+    if(signal.aborted) return;
+    stop();
+    teardown.abort();
+    for(const observer of observers) observer.disconnect();
+    cancelAnimationFrame(scheduled);
+    cancelAnimationFrame(shelfFrame);
+    if(typeof window.cancelIdleCallback==="function") cancelIdleCallback(idle);
+    else cancelAnimationFrame(idle);
+    for(const control of document.querySelectorAll<HTMLElement>("button,input,#shelf"))
+      control.onclick=control.oninput=control.onkeydown=control.onpointerdown=null;
+    keyboard.dispose();
+    play.dispose();
+    optics.dispose();
+    orbit.dispose();
+    disposeScene(scene);
+    lighting.dispose();
+    renderer.dispose();
+  }
+  const viewer={canvas,pose,middle,camera,draw,dispose};
+  if(take) return viewer;
+  for(const [target,callback] of [[canvas,fit],[shelf,fitShelf]] as const) {
+    const observer=new ResizeObserver(callback);
+    observer.observe(target);
+    observers.push(observer);
+  }
+  watchRatio();
   fit();
   pose(0,true);
   cancelAnimationFrame(scheduled);
   draw();
   status.hidden=true;
   previewSwitches();
-  if(window.requestIdleCallback) requestIdleCallback(prepareSection);
-  else requestAnimationFrame(prepareSection);
+  function warmUp() {
+    prepareSection();
+    play.preload();
+  }
+  idle=typeof window.requestIdleCallback==="function" ? requestIdleCallback(warmUp) : requestAnimationFrame(warmUp);
+  return viewer;
 }

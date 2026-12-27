@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
-import {palettes} from "./palettes.js";
+import {palettes,type Finish} from "./palettes.ts";
+import {nodeData,type Part} from "./types.ts";
 
 // Generate one tile per finish. A tile spans a key pitch, so the grain
 // keeps its physical size on the long thumb bars and in the inspection view.
-function swatch(kind) {
+type Grain="plastic"|"metal";
+function swatch(kind:Grain) {
   const size=256, count=size*size;
   const heights=new Float32Array(count);
   let seed=62;
@@ -32,7 +34,7 @@ function swatch(kind) {
     rough[j+1]=brushed?228+62*h:239+31*h;
     rough[j+3]=255;
   }
-  function tile(data) {
+  function tile(data:Uint8ClampedArray<ArrayBuffer>) {
     const map=new THREE.DataTexture(new Uint8Array(data.buffer),size,size);
     map.wrapS=map.wrapT=THREE.RepeatWrapping;
     map.generateMipmaps=true;
@@ -45,8 +47,8 @@ function swatch(kind) {
   return {normalMap:tile(normals),map:tile(surface),roughnessMap:tile(rough)};
 }
 
-const samples=new Map();
-export function finish(material,kind,strength) {
+const samples=new Map<Grain,ReturnType<typeof swatch>>();
+export function finish<M extends THREE.MeshStandardMaterial>(material:M,kind:Grain,strength:number) {
   if(!samples.has(kind)) samples.set(kind,swatch(kind));
   Object.assign(material,samples.get(kind));
   material.normalScale.setScalar(strength);
@@ -55,7 +57,7 @@ export function finish(material,kind,strength) {
 
 // Two studio strips reflected in brushed gold. The highlights follow the
 // bevels as the viewer turns the keyboard or lifts an individual cap.
-export function gold(original,cap) {
+export function gold(original:THREE.MeshStandardMaterial,cap:boolean) {
   const m=finish(original.clone(),"metal",cap ? .105 : .18);
   m.metalness=cap ? .74 : .91;
   m.roughness=cap ? .33 : .275;
@@ -77,7 +79,7 @@ export function gold(original,cap) {
 
 // The generated solid parts have no UVs. Oblique local projections also
 // cover the vertical faces and follow each part as it moves.
-export function projectGrain(geometry,metal=false) {
+export function projectGrain(geometry:THREE.BufferGeometry,metal=false) {
   const p=geometry.attributes.position;
   const uv=new THREE.BufferAttribute(new Float32Array(p.count*2),2);
   for(let i=0;i<p.count;i++) {
@@ -87,7 +89,7 @@ export function projectGrain(geometry,metal=false) {
   geometry.setAttribute("uv",uv);
 }
 
-export function dress(mesh) {
+export function dress(mesh:Part) {
   const {material:m,geometry:g}=mesh;
   const metal=/^(Aluminium|Titanium|Brass|ENIG)/.test(m.name);
   if(!metal && !/^(PBT|ABS)/.test(m.name)) return;
@@ -100,18 +102,18 @@ export function dress(mesh) {
 
 // Ribs, circular ejector marks and a small cross socket in the hollow cap.
 // Share a single draw geometry per width, including in the macro copy.
-const undersides=new Map();
-export function moulding(cap,width,material) {
+const undersides=new Map<number,THREE.BufferGeometry>();
+export function moulding(cap:THREE.Object3D,width:number,material:THREE.Material) {
   const w=Math.round((width+.117)*4)/4;
   if(!undersides.has(w)) {
-    const parts=[];
-    function add(g,x,y,z,shade) {
+    const parts:THREE.BufferGeometry[]=[];
+    function add(g:THREE.BufferGeometry,x:number,y:number,z:number,shade:number) {
       g.translate(x,y,z);
       const color=new Float32Array(g.attributes.position.count*3).fill(shade);
       g.setAttribute("color",new THREE.BufferAttribute(color,3));
       parts.push(g);
     }
-    const rib=(x,z,a,b)=>add(new THREE.BoxGeometry(a,.056,b),x,.93,z,.81);
+    const rib=(x:number,z:number,a:number,b:number)=>add(new THREE.BoxGeometry(a,.056,b),x,.93,z,.81);
     const distance=w>3 ? 1.125 : w>=2 ? .625 : 0;
     for(const x of distance?[-distance,0,distance]:[0]) {
       for(const sign of [-1,1]) {
@@ -130,6 +132,7 @@ export function moulding(cap,width,material) {
     for(let i=-1;i<=1;i++)
       add(new THREE.BoxGeometry(.022,.012,.084).rotateY(-.38),-.228+.04*i,.951,-.235,.66);
     const geo=mergeGeometries(parts);
+    for(const part of parts) part.dispose();
     projectGrain(geo);
     undersides.set(w,geo);
   }
@@ -141,11 +144,11 @@ export function moulding(cap,width,material) {
 
 // Laser marks on the actual bottom of each tray. Viewed from beneath,
 // +Z points up on the printed face. The small signature reads Kern.
-export function engrave(housing) {
-  const left=housing.userData.side==="L";
+export function engrave(housing:THREE.Object3D) {
+  const left=nodeData(housing).side==="L";
   const art=document.createElement("canvas");
   art.width=1536; art.height=768;
-  const c=art.getContext("2d");
+  const c=art.getContext("2d")!;
   c.fillStyle=c.strokeStyle="#fff";
   c.lineWidth=3;
   c.beginPath(); c.roundRect(120,156,1296,456,32); c.stroke();
@@ -183,7 +186,7 @@ export function engrave(housing) {
     bolt.add(hex);
     housing.add(bolt);
   }
-  function stamp(code) {
+  function stamp(code:Finish) {
     const {stamp:title,mark}=palettes[code];
     c.clearRect(210,378,750,62);
     c.font="34px monospace";

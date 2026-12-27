@@ -39,8 +39,8 @@ fi
 
 echo "Bundling the offline viewer…"
 if [[ ${1:-} == --site ]]; then
-  node viewer/build.cjs --site
+  node viewer/build.ts --site
 else
-  node viewer/build.cjs
+  node viewer/build.ts
   printf 'Open %s/index.html in your browser.\n' "$PWD"
 fi

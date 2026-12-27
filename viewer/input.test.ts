@@ -1,17 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Group} from "three";
-import {keyCode,keyInput,legends} from "./input.js";
-import {secretCodes} from "./palettes.js";
+import {keyCode,keyInput,legends,type KeyPress} from "./input.ts";
+import {secretCodes} from "./palettes.ts";
 import {readFileSync} from "node:fs";
-import {duration,score} from "./demo/score.js";
+import {duration,score} from "./demo/score.ts";
 
-function keyboard(discover) {
-  const bindings=new Map(), active=[];
-  function add(label,side="L") {
+type Bound={label:string,code:string,side:string,alternate?:boolean};
+function keyboard(discover?:(code:string)=>void) {
+  const bindings=new Map<string,Bound[]>(), active:Bound[]=[];
+  function add(label:string,side="L") {
     const code=keyCode(label,side);
     if(!bindings.has(code)) bindings.set(code,[]);
-    bindings.get(code).push({label,code,side});
+    bindings.get(code)!.push({label,code,side});
   }
   for(const label of [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890-=[]\\;',./",
     "return","Esc","Caps","Tab","back","Fn"]) add(label);
@@ -68,9 +69,9 @@ test("interruptions, shortcuts and blur break the finish sequence",()=>{
 });
 
 test("G3 selects Bondi independently, including taps, uppercase and keypad input",()=>{
-  const changes=[];
+  const changes:string[]=[];
   const {down,up,tap,cancel}=keyboard(name=>changes.push(name));
-  const hit=event=>{ down(event); down({...event,repeat:true}); up(event); };
+  const hit=(event:KeyPress)=>{ down(event); down({...event,repeat:true}); up(event); };
   hit({key:"g",code:"KeyG"});
   hit({key:"3",code:"Digit3"});
   hit({key:"G",code:"KeyG",shiftKey:true});
@@ -90,7 +91,7 @@ test("G3 selects Bondi independently, including taps, uppercase and keypad input
 });
 
 test("KERN restores the original finish and CHALK cannot trigger HAL",()=>{
-  const changes=[];
+  const changes:string[]=[];
   const {tap,down,up}=keyboard(code=>changes.push(code));
   for(const key of "chalk CHALK cHaLk ") tap(key);
   assert.deepEqual(changes,[]);
@@ -104,7 +105,7 @@ test("KERN restores the original finish and CHALK cannot trigger HAL",()=>{
 });
 
 test("nine distinct codes and no typed reward or legacy commands",()=>{
-  const changes=[];
+  const changes:string[]=[];
   const {tap}=keyboard(code=>changes.push(code));
   assert.equal(secretCodes.length,9);
   for(const key of "G4 GOLD RESET CLCMYK CMCLEAR ") tap(key);
@@ -204,7 +205,7 @@ test("all 62 keys, the shared thumb bars and equivalent keypad keys",()=>{
 
 test("the film types its message on the physical layout and releases every key",()=>{
   const {active,down,up}=keyboard();
-  const printed={"1":"!",";":":","0":")",space:" ",return:"\n"};
+  const printed:Record<string,string>={"1":"!",";":":","0":")",space:" ",return:"\n"};
   let shift=false,text="",last=0;
   for(const event of score()) {
     const {type,key,code,at}=event;
@@ -253,21 +254,21 @@ test("every physical binding has a separate, trimmed press and release",()=>{
 
 test("the selected print is enlarged on both the cap and the cutaway copy",()=>{
   const cap=new Group();
-  for(const [symbol,x] of [["?",.129],["/",-.122]]) {
+  for(const [symbol,x] of [["?",.129],["/",-.122]] as const) {
     const glyph=new Group();
     glyph.userData.name="R  /  Print  /  "+symbol;
     glyph.position.set(x,1.061,-.012);
     cap.add(glyph);
   }
   const show=legends(cap,"/");
-  show(cap,true,true);
+  show!(cap,true,true);
   for(const target of [cap,cap.clone()]) {
     const [question,slash]=target.children;
     assert.ok(question.visible && !slash.visible && question.scale.x>2);
     assert.equal(question.position.x,0);
-    show(target,true,false);
+    show!(target,true,false);
     assert.ok(slash.visible && !question.visible);
-    show(target,false,false);
+    show!(target,false,false);
     assert.ok(question.visible && slash.visible);
     assert.equal(question.position.x,.129);
     assert.equal(slash.position.x,-.122);

@@ -1,7 +1,7 @@
 // The message is only visible through the physical keys. Each row gives the
 // onset of a phrase (ms), then the gaps between strokes. Give a repeated key
 // enough time to return even when the exposed mechanism is in slow motion.
-const phrases=[
+const phrases:[start:number,text:string,...gaps:number[]][]=[
   [242, "Hey ", 128,96,164],
   [784, "there!", 89,117,105,129,181],
   [1718, " I ", 171,134],
@@ -22,11 +22,11 @@ export const duration=12500;
 export const rate=48000;
 
 export function score() {
-  const events=[];
-  function tap(code,key,at,hold) {
+  const events:{type:"keydown"|"keyup",at:number,key:string,code:string}[]=[];
+  function tap(code:string,key:string,at:number,hold:number) {
     events.push({type:"keydown",at,key,code},{type:"keyup",at:at+hold,key,code});
   }
-  const codes={" ":"Space","!":"Digit1",".":"Period",":":"Semicolon",")":"Digit0","\n":"Enter"};
+  const codes:Record<string,string>={" ":"Space","!":"Digit1",".":"Period",":":"Semicolon",")":"Digit0","\n":"Enter"};
   const holds=[104,116,94,123,107,99,129];
   let index=0;
   for(const [start,text,...gaps] of phrases) {

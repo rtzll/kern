@@ -9,7 +9,9 @@ notices with copies or substantial portions of the software.
 
 The viewer bundles [Three.js](https://github.com/mrdoob/three) and its add-ons,
 © 2010–2026 three.js authors, under their [MIT licence](viewer/Three-LICENSE.txt).
-The standalone HTML includes both MIT notices.
+It also bundles the [meshoptimizer](https://github.com/zeux/meshoptimizer) decoder,
+© 2016–2026 Arseny Kapoulkine, under its [MIT licence](viewer/Meshoptimizer-LICENSE.txt).
+The standalone HTML includes all three MIT notices.
 
 [Baku](https://github.com/anomalyco/baku/blob/main/LICENSE) and
 [Blender](https://www.blender.org/about/license/) are separate build tools.
@@ -35,7 +37,8 @@ is [CC BY 4.0](LICENSES/CC-BY-4.0.txt). Christian Rotzoll separated presses
 and releases, aligned the strikes, equalised and levelled the clips, converted
 them to mono and resampled them. The viewer and typing demo mix the edited
 recordings with synthesised effects. The edited [sample bank](viewer/audio/mx-brown.wav)
-is also available under CC BY 4.0. Keep the [audio credit](viewer/audio/credits.txt)
+is also available under CC BY 4.0, as is the
+lossless [FLAC copy](viewer/audio/mx-brown.flac) the viewer ships. Keep the [audio credit](viewer/audio/credits.txt)
 when reusing it.
 
 ### Typeface

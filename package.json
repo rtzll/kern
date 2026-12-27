@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "build": "bash scripts/build-site.sh",
-    "test": "node --test viewer/*.test.js",
+    "typecheck": "npm run typecheck --prefix viewer",
+    "test": "node --test viewer/*.test.ts",
     "deploy": "cf deploy dist"
   },
   "devDependencies": {

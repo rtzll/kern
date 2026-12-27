@@ -6,7 +6,8 @@ import {join,resolve} from "node:path";
 import {gzipSync} from "node:zlib";
 import {build} from "esbuild";
 import {chromium} from "playwright-core";
-import {duration,rate} from "./score.js";
+import {duration,rate} from "./score.ts";
+import {packModel} from "../model.ts";
 
 const root=resolve(import.meta.dirname,"../..");
 const proof=process.argv.includes("--proof");
@@ -14,14 +15,14 @@ const work=join(root,proof?".work/proof":".work/demo");
 const output=join(root,"assets/demo");
 const fps=60;
 const frames=duration*fps/1000;
-const file=i=>join(work,`${String(i).padStart(4,"0")}.png`);
+const file=(i:number)=>join(work,`${String(i).padStart(4,"0")}.png`);
 const beats=[0,370,1350,2090,2550,3000,3500,4050,4600,5180,6060,7060,8050,9690,10320,11000,11500,12100];
 const times=proof?beats:Array.from({length:frames},(_,i)=>i*1000/fps);
 mkdirSync(work,{recursive:true});
-const data=gzipSync(readFileSync(join(root,"Kern.glb"))).toString("base64");
+const data=gzipSync(await packModel(readFileSync(join(root,"Kern.glb")))).toString("base64");
 const js=await build({
-  entryPoints:[join(import.meta.dirname,"film.js")],bundle:true,format:"iife",write:false,
-  loader:{".wav":"binary"},define:{MODEL_DATA:JSON.stringify(data)}
+  entryPoints:[join(import.meta.dirname,"film.ts")],bundle:true,format:"iife",write:false,
+  loader:{".flac":"binary"},define:{MODEL_DATA:JSON.stringify(data),MODEL_URL:'""',DEV_SHORTCUTS:"false"}
 });
 const html=readFileSync(join(root,"viewer/page.html"),"utf8");
 const browser=await chromium.launch({
@@ -33,23 +34,23 @@ try {
     viewport:proof?{width:720,height:480}:{width:1920,height:1280},
     deviceScaleFactor:2,reducedMotion:"no-preference"
   });
-  const errors=[];
+  const errors:Error[]=[];
   page.on("pageerror",e=>errors.push(e));
   await page.setContent(html);
   await page.addScriptTag({content:js.outputFiles[0].text});
   for(const [i,t] of times.entries()) {
-    const png=await page.evaluate(async ms=>(await window.film).render(ms),t);
+    const png=await page.evaluate(async ms=>(await window.film!).render(ms),t);
     if(errors.length) throw errors[0];
     writeFileSync(file(i),Buffer.from(png,"base64"));
     if(!proof && (i+1)%fps===0) console.log(`${i+1}/${frames} frames`);
   }
-  const mix=await page.evaluate(async()=>(await window.film).mix());
+  const mix=await page.evaluate(async()=>(await window.film!).mix());
   writeFileSync(raw,Buffer.from(mix,"base64"));
 } finally {
   await browser.close();
 }
 
-const ffmpeg=(...args)=>execFileSync("ffmpeg",["-loglevel","error","-y",...args],{stdio:"inherit"});
+const ffmpeg=(...args:string[])=>execFileSync("ffmpeg",["-loglevel","error","-y",...args],{stdio:"inherit"});
 const pattern=join(work,"%04d.png");
 if(proof) {
   ffmpeg("-i",pattern,"-vf","scale=540:360,tile=3x6","-frames:v","1",join(work,"proof.png"));

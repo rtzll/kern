@@ -1,7 +1,7 @@
-"""Optional: recut mx-brown.wav from Mechvibes' cherrymx-brown-pbt directory.
+"""Optional: recut mx-brown.wav and .flac from Mechvibes' cherrymx-brown-pbt directory.
 
 See credits.txt for the source revision and licence. The viewer builds from
-the checked-in WAV; only this editing tool needs Python and the original pack.
+the checked-in FLAC; only this editing tool needs Python and the original pack.
 
 uv run --with numpy --with scipy --with soundfile prepare.py /path/to/cherrymx-brown-pbt
 """
@@ -59,6 +59,9 @@ for key in keys:
     clips.append(strike(start - (35 if key == "KeyZ" else 8), mid))
     clips.append(strike(mid, end + 10))
 
-with sf.SoundFile(here / "mx-brown.wav", "w", out_rate, 1, subtype="PCM_16") as bank:
-    bank.comment = (here / "credits.txt").read_text(encoding="utf-8").strip()
-    bank.write(np.concatenate(clips))
+bank_samples = np.concatenate(clips)
+# The viewer ships the FLAC. It holds exactly the same samples as the WAV.
+for name, kind in [("mx-brown.wav", "WAV"), ("mx-brown.flac", "FLAC")]:
+    with sf.SoundFile(here / name, "w", out_rate, 1, format=kind, subtype="PCM_16") as bank:
+        bank.comment = (here / "credits.txt").read_text(encoding="utf-8").strip()
+        bank.write(bank_samples)

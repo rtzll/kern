@@ -1,10 +1,11 @@
 import {MathUtils} from "three";
+import type {Stroke} from "./types.ts";
 
 const {smoothstep}=MathUtils;
 
 // Visual time, in milliseconds. There is no input queue. A fitted cap and
 // stem travel together; separating them makes the handoff easier to see.
-export function startStroke(key,now,separation,reduced,inspect=false) {
+export function startStroke(key:Stroke,now:number,separation:number,reduced:boolean,inspect=false) {
   const slow=reduced?0:separation;
   key.since=now;
   key.lag=inspect?0:38*slow;
@@ -17,10 +18,10 @@ export function startStroke(key,now,separation,reduced,inspect=false) {
 
 // The leaf snaps at 61% travel, well before the hard stop. On the way
 // back it reopens at half travel. The plate takes the load at bottom-out.
-function descend(t) {
+function descend(t:number) {
   return .61*smoothstep(t,-4,22)+.39*smoothstep(t,24,52);
 }
-export function stroke(key,now,reduced) {
+export function stroke(key:Stroke,now:number,reduced:boolean) {
   if(key.since===-Infinity) return false;
   const age=Math.max(0,now-key.since);
   const elapsed=key.held?0:Math.max(0,now-key.until);
@@ -55,7 +56,7 @@ export function stroke(key,now,reduced) {
 export function contactSensor() {
   let closed=false,registered=false,changed=-Infinity;
   return {
-    sample(depth,now,reduced) {
+    sample(depth:number,now:number,reduced:boolean) {
       const next=closed?depth>.5:depth>=.61;
       const snapped=next!==closed;
       if(snapped) { closed=next; changed=now; }

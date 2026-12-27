@@ -1,6 +1,10 @@
 import {MathUtils} from "three";
-import {start} from "../app.js";
-import {score,duration,rate} from "./score.js";
+import {start} from "../app.ts";
+import {score,duration,rate} from "./score.ts";
+
+declare global {
+  interface Window { film?: ReturnType<typeof film> }
+}
 
 // Render the viewer itself without capturing the toolbar, a cursor or any
 // screen pixels. Sound and key events advance on the same clock as the lens.
@@ -9,13 +13,13 @@ async function film() {
   const audio=new OfflineAudioContext(2,duration*rate/1000,rate);
   MathUtils.seededRandom(62);
   const {canvas,camera,middle,draw,pose}=await start({audio,now:()=>now,random:MathUtils.seededRandom});
-  const sound=document.getElementById("sound");
-  await sound.onclick();
+  const sound=document.getElementById("sound") as HTMLButtonElement;
+  await (sound.onclick as () => Promise<void>)();
   if(sound.ariaPressed!=="true") throw Error(sound.title);
   const events=score();
   let shift=false;
   const {smoothstep,degToRad}=MathUtils;
-  function position(t) {
+  function position(t:number) {
     now=t;
     // Let the greeting play on the intact board. Lower the camera as the
     // keycaps rise, then pull back to leave room for the rest of the stack.
@@ -40,7 +44,7 @@ async function film() {
   const frame=document.createElement("canvas");
   frame.width=innerWidth;
   frame.height=innerHeight;
-  const ctx=frame.getContext("2d",{alpha:false});
+  const ctx=frame.getContext("2d",{alpha:false})!;
   ctx.imageSmoothingQuality="high";
   // Match the viewer's warm grey studio sweep behind the transparent WebGL.
   ctx.scale(frame.width,frame.height);
@@ -49,10 +53,10 @@ async function film() {
   sweep.addColorStop(.68,"#d1d2cf");
   sweep.addColorStop(1,"#c2c3c0");
   ctx.fillStyle=sweep;
-  function render(ms) {
+  function render(ms:number) {
     if(ms<now) throw Error("Render frames in time order");
     while(events.length && events[0].at<=ms) {
-      const event=events.shift();
+      const event=events.shift()!;
       position(event.at);
       if(event.key==="Shift") shift=event.type==="keydown";
       canvas.dispatchEvent(new KeyboardEvent(event.type,{...event,shiftKey:shift,bubbles:true,cancelable:true}));

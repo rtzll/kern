@@ -1,6 +1,30 @@
+import type {Material} from "three";
+import type {Side} from "./types.ts";
+
+/** A face colour, optionally with its print. */
+type Cap=[face:number,ink:number];
+
+export interface Palette {
+  name: string;
+  stamp: string;
+  mark?: number;
+  body?: number;
+  bottom?: number;
+  cord?: number;
+  caps?: number;
+  mods?: number;
+  enter?: number;
+  ink?: number;
+  modInk?: number;
+  enterInk?: number;
+  keys?: Record<string,Cap>;
+  letters?: Record<string,number>;
+  bars?: Record<Side,number>;
+}
+
 // sRGB before the studio lighting and tone mapping. Chalk keeps the GLB
 // materials; Clear and Bondi use their own translucent mouldings.
-export const palettes={
+const finishes={
   CHALK:{name:"Kern",stamp:"KERN   •   01"},
   CLEAR:{name:"Clear",stamp:"CLEAR   •   02",mark:0x111f28},
   G3:{name:"Bondi",stamp:"BONDI   •   03",mark:0x043644},
@@ -48,15 +72,18 @@ export const palettes={
     body:0xefc578,bottom:0xbe914a,cord:0xb3935f,caps:0xffe3a9,mods:0xefc579,enter:0xdb9d3e,
     ink:0x352610,enterInk:0x291e10
   }
-};
+} satisfies Record<string,Palette>;
 
-export const secretCodes=Object.keys(palettes).filter(code=>code!=="CHALK" && code!=="GOLD");
+export type Finish=keyof typeof finishes;
+export const palettes:Record<Finish,Palette>=finishes;
 
-export function capColours(p,{label,side,material}) {
+export const secretCodes:Finish[]=(Object.keys(palettes) as Finish[]).filter(code=>code!=="CHALK" && code!=="GOLD");
+
+export function capColours(p:Palette,{label,side,material}:{label:string,side?:Side,material:Pick<Material,"name">}):(number|undefined)[] {
   if(p.caps===undefined) return [];
   if(p.keys?.[label]) return p.keys[label];
   if(label==="return") return [p.enter,p.enterInk??0xfffdf7];
-  if(label==="space" && p.bars) return [p.bars[side],p.ink];
+  if(label==="space" && p.bars) return [p.bars[side!],p.ink];
   if(material.name.endsWith("Pebble")) return [p.mods,p.modInk??p.ink];
   return [p.caps,p.letters?.[label]??p.ink];
 }

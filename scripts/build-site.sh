@@ -31,4 +31,5 @@ if ! command -v ba >/dev/null && [[ "$(uname -sm)" == "Linux x86_64" ]]; then
 fi
 
 ./rebuild.sh --site
+npm run typecheck
 npm test

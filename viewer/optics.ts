@@ -1,8 +1,24 @@
 import * as THREE from "three";
+import {linearType} from "./bondi.ts";
+import type {Inspection} from "./inspection.ts";
+import type {Key} from "./types.ts";
+
+interface Flight {
+  key: Key;
+  enter: boolean;
+  stem: boolean;
+  from: number;
+  progress: number;
+  section: Inspection;
+  board: THREE.OrthographicCamera;
+  macro: THREE.OrthographicCamera;
+  start?: number;
+  frame?: ReturnType<typeof match>;
+}
 
 // Follow one physical point on the cap (or stem) through the change of
 // scale. Both scenes project that point to the same pixel during the dissolve.
-function framing(camera,anchor,frame) {
+function framing(camera:THREE.OrthographicCamera,anchor:THREE.Vector3,frame:THREE.Quaternion) {
   camera.updateMatrixWorld();
   return {
     anchor,frame,screen:anchor.clone().project(camera),
@@ -10,10 +26,10 @@ function framing(camera,anchor,frame) {
     width:(camera.right-camera.left)/camera.zoom
   };
 }
-function match(board,macro,key,section,stem) {
+function match(board:THREE.OrthographicCamera,macro:THREE.OrthographicCamera,key:Key,section:Inspection,stem:boolean) {
   const at=new THREE.Vector3(0,stem?key.stemTop-.09:key.center,0);
   const part=stem?key.socket:key.cap;
-  const from=framing(board,part.localToWorld(at),part.parent.getWorldQuaternion(new THREE.Quaternion()));
+  const from=framing(board,part.localToWorld(at),part.parent!.getWorldQuaternion(new THREE.Quaternion()));
   const selected=stem?section.stem:section.cap;
   const to=framing(macro,selected.localToWorld(new THREE.Vector3(0,stem ? .616 : key.center,0)),new THREE.Quaternion());
   const lens=board.clone();
@@ -21,7 +37,7 @@ function match(board,macro,key,section,stem) {
   lens.clearViewOffset();
   lens.zoom=1;
   const pos=new THREE.Vector3(),rotation=new THREE.Quaternion();
-  return (t,detail)=>{
+  return (t:number,detail:boolean)=>{
     const ref=detail?to:from;
     const width=from.width*(to.width/from.width)**t;
     lens.right=width/2;
@@ -42,8 +58,9 @@ function match(board,macro,key,section,stem) {
 // Small, depth-dependent disc of confusion. The transparent studio sweep
 // stays in CSS, so the colour and coverage of edge pixels are filtered together.
 function focusPass() {
+  const texture=():{value:THREE.Texture|null}=>({value:null});
   const uniforms={
-    image:{value:null},depthImage:{value:null},overview:{value:null},blend:{value:1},
+    image:texture(),depthImage:texture(),overview:texture(),blend:{value:1},
     focalDepth:{value:0},range:{value:0},radius:{value:new THREE.Vector2()}
   };
   const shader=new THREE.ShaderMaterial({
@@ -83,14 +100,17 @@ function focusPass() {
   return {quad,uniforms};
 }
 
-export function createOptics(renderer,scene,camera,model,lighting,requestDraw,renderScene) {
-  let flight=null,pass,macro,board;
+export function createOptics(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.OrthographicCamera,
+  model:THREE.Object3D,lighting:{inspect(active:boolean):void},requestDraw:()=>void,
+  renderScene:(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.Camera)=>void) {
+  let flight:Flight|null=null,pass:ReturnType<typeof focusPass>;
+  let macro:THREE.WebGLRenderTarget|null=null,board:THREE.WebGLRenderTarget|null=null;
   const size=new THREE.Vector2(),focus=new THREE.Vector3();
-  const type=renderer.extensions.has("EXT_color_buffer_float")?THREE.HalfFloatType:THREE.UnsignedByteType;
+  const type=linearType(renderer);
   // Compile both linear-light variants before the first dissolve. A tiny
   // target selects the right shader configuration without allocating the
   // large colour and depth buffers until someone actually inspects a key.
-  function prepare(section) {
+  function prepare(section:Inspection) {
     const scratch=new THREE.WebGLRenderTarget(1,1,{type});
     pass=focusPass();
     renderer.compileAsync(pass.quad,camera);
@@ -105,7 +125,7 @@ export function createOptics(renderer,scene,camera,model,lighting,requestDraw,re
     flight=null;
     if(board) { board.dispose(); board=null; }
   }
-  function travel(section,enter,previous,stem) {
+  function travel(section:Inspection,enter:boolean,previous:THREE.OrthographicCamera,stem:boolean) {
     const key=section.key;
     if(flight?.key===key) {
       flight.enter=enter;
@@ -118,7 +138,7 @@ export function createOptics(renderer,scene,camera,model,lighting,requestDraw,re
     }
     requestDraw();
   }
-  function render(now,detail) {
+  function render(now:number,detail:Inspection|null) {
     let t=detail?1:0,blend=t;
     if(flight && flight.key!==flight.section.key) cancel();
     if(flight) {
@@ -134,8 +154,7 @@ export function createOptics(renderer,scene,camera,model,lighting,requestDraw,re
     const section=flight?.section||detail;
     if(!section) {
       if(macro) {
-        macro.dispose();
-        macro=null;
+        disposeMacro();
         const u=pass.uniforms;
         u.image.value=u.depthImage.value=u.overview.value=null;
       }
@@ -157,8 +176,8 @@ export function createOptics(renderer,scene,camera,model,lighting,requestDraw,re
       }
       // Pull the cap free before dissolving the surrounding board. Move the
       // camera with it so the next row can't obscure the matched silhouette.
-      const lens=flight.frame(t,false),cap=flight.key.cap;
-      const lift=flight.stem ? 0 : 2.15*THREE.MathUtils.smoothstep(t,0,.69);
+      const lens=flight!.frame!(t,false),cap=flight!.key.cap;
+      const lift=flight!.stem ? 0 : 2.15*THREE.MathUtils.smoothstep(t,0,.69);
       const y=cap.position.y;
       cap.position.y+=lift;
       lens.position.y+=lift;
@@ -171,7 +190,7 @@ export function createOptics(renderer,scene,camera,model,lighting,requestDraw,re
       model.visible=false;
       section.root.visible=true;
       lighting.inspect(true);
-      const lens=flight?flight.frame(t,true):camera;
+      const lens=flight?flight.frame!(t,true):camera;
       macro??=new THREE.WebGLRenderTarget(w,h,{type,samples:4,depthTexture:new THREE.DepthTexture(w,h)});
       macro.setSize(w,h);
       renderer.setRenderTarget(macro);
@@ -195,5 +214,21 @@ export function createOptics(renderer,scene,camera,model,lighting,requestDraw,re
     model.visible=!detail;
     section.root.visible=!!detail;
   }
-  return {render,travel,cancel,prepare};
+  function disposeMacro() {
+    macro?.depthTexture?.dispose();
+    macro?.dispose();
+    macro=null;
+  }
+  // A lost context has already freed the targets. Drop them; don't delete them.
+  function restore() {
+    flight=null;
+    macro=board=null;
+  }
+  function dispose() {
+    cancel();
+    disposeMacro();
+    pass?.quad.geometry.dispose();
+    pass?.quad.material.dispose();
+  }
+  return {render,travel,cancel,prepare,restore,dispose};
 }

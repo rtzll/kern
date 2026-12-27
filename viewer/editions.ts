@@ -1,20 +1,24 @@
 import * as THREE from "three";
 import {RoundedBoxGeometry} from "three/addons/geometries/RoundedBoxGeometry.js";
-import {engrave,gold} from "./finish.js";
-import {bondi,jacket,scattering} from "./bondi.js";
-import {capColours,palettes} from "./palettes.js";
+import {engrave,gold} from "./finish.ts";
+import {bondi,jacket,scattering} from "./bondi.ts";
+import {capColours,palettes,type Finish} from "./palettes.ts";
+import {isPart,materialData,nodeData,type Key,type Part} from "./types.ts";
+
+type Change=(code:Finish)=>void;
+type Variant="bondi"|"clear"|"gold"|"plastic";
 
 // Keep the studio lighting and mould grain, with polished edges and a
 // frost on the writing surface. The two sides of each wall catch light
 // separately, especially when looking through an empty cap from below.
-function resin(original) {
+function resin(original:THREE.MeshStandardMaterial) {
   const cap=original.name.startsWith("PBT");
   const orange=original.name.endsWith("Vermilion");
   const smoke=original.name.endsWith("Pebble");
   const plate=original.name.startsWith("Titanium");
   const m=original.clone();
   m.transparent=true;
-  m.userData.solid=true;
+  materialData(m).solid=true;
   m.depthWrite=false;
   m.forceSinglePass=true;
   m.metalness=0;
@@ -22,7 +26,7 @@ function resin(original) {
   m.normalScale.setScalar(.05);
   m.opacity=plate ? .09 : cap ? .19 : .23;
   m.color.set(orange?0xff5005:smoke?0x81b3c9:cap?0xe1f6fc:0x8ac9d9);
-  if(cap) m.userData.base=m.color.clone();
+  if(cap) materialData(m).base=m.color.clone();
   m.onBeforeCompile=shader=>{
     shader.uniforms.frost={value:orange ? .62 : cap ? .42 : 0};
     // The top is at 1.06 pitches. The socket and internal ribs are at
@@ -50,10 +54,10 @@ function resin(original) {
 
 // A clear damping sheet lets the brass show through from below. The feet
 // and the narrow strips along the edges share its mesh but stay black.
-function damper(original) {
+function damper(original:THREE.MeshStandardMaterial) {
   const m=original.clone();
   m.transparent=true;
-  m.userData.solid=true;
+  materialData(m).solid=true;
   m.side=THREE.FrontSide;
   m.depthWrite=false;
   m.onBeforeCompile=shader=>{
@@ -69,11 +73,11 @@ function damper(original) {
 
 // The opaque case used to hide the short run between the plug and the
 // board-mounted USB socket. The plug stays with the tray as the PCB lifts.
-function connector(plug) {
+function connector(plug:THREE.Object3D) {
   const root=new THREE.Group();
   root.position.copy(plug.position);
-  plug.parent.add(root);
-  function block(w,h,d,y,z,color,metalness=0) {
+  plug.parent!.add(root);
+  function block(w:number,h:number,d:number,y:number,z:number,color:number,metalness=0) {
     const piece=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,2,.024),
       new THREE.MeshStandardMaterial({color,metalness,roughness:.27}));
     piece.position.set(0,y,z);
@@ -85,20 +89,21 @@ function connector(plug) {
   return root;
 }
 
-const translucent=code=>code==="CLEAR" || code==="G3";
+const translucent=(code:Finish)=>code==="CLEAR" || code==="G3";
 
-export function createEditions(groups,keys) {
-  const changes=[],shells=[];
-  let edition="CHALK",frost;
-  function link(mesh,plug) {
+export function createEditions(groups:THREE.Object3D[],keys:Key[]) {
+  const changes:Change[]=[],shells:Part[]=[];
+  let edition:Finish="CHALK",frost:ReturnType<typeof scattering>|undefined;
+  function link(mesh:Part,plug:boolean) {
     const {material}=mesh;
-    let blue,plain,braided,contact;
+    let blue:THREE.MeshStandardMaterial,plain:THREE.MeshStandardMaterial,
+      braided:THREE.MeshStandardMaterial,contact:THREE.Object3D;
     changes.push(code=>{
       if(code==="CHALK") mesh.material=material;
       else if(code==="G3") mesh.material=blue??=jacket(material,plug);
       else {
         mesh.material=code==="GOLD" ? braided??=jacket(material,plug,true) : plain??=material.clone();
-        mesh.material.color.set(code==="CLEAR" ? (plug?0x83a1ae:0x67818b) : palettes[code].cord);
+        mesh.material.color.set(code==="CLEAR" ? (plug?0x83a1ae:0x67818b) : palettes[code].cord!);
       }
       if(plug && translucent(code)) contact??=connector(mesh);
       if(contact) contact.visible=translucent(code);
@@ -106,26 +111,26 @@ export function createEditions(groups,keys) {
   }
   // Keep the original material for Chalk. All solid plastic palettes can
   // reuse one tinted copy per source material, including the cap's ribs.
-  const variants=new Map();
-  function surface(original,code,colour) {
+  const variants=new Map<THREE.MeshStandardMaterial,Partial<Record<Variant,THREE.MeshStandardMaterial>>>();
+  function surface(original:THREE.MeshStandardMaterial,code:Finish,colour:number|undefined) {
     if(code==="CHALK") return original;
     if(!variants.has(original)) variants.set(original,{});
-    const cache=variants.get(original);
-    if(code==="G3") return cache.bondi??=bondi(original,frost.texture);
+    const cache=variants.get(original)!;
+    if(code==="G3") return cache.bondi??=bondi(original,frost!.texture);
     if(code==="CLEAR") return cache.clear??=resin(original);
     const cap=original.name.startsWith("PBT");
     const m=code==="GOLD" ? cache.gold??=gold(original,cap) : cache.plastic??=original.clone();
-    m.color.set(colour);
-    if(cap) (m.userData.base??=new THREE.Color()).copy(m.color);
+    m.color.set(colour!);
+    if(cap) (materialData(m).base??=new THREE.Color()).copy(m.color);
     return m;
   }
-  function register(mesh,key) {
+  function register(mesh:Part,key?:Key) {
     const {material,castShadow,renderOrder}=mesh;
     shells.push(mesh);
     const role=material.name.endsWith("Plinth")?"bottom":"body";
-    function apply(code) {
+    function apply(code:Finish) {
       const p=palettes[code];
-      const colour=key ? capColours(p,key)[0] : p[role];
+      const colour=key ? capColours(p,key)[0] : p[role as "body"|"bottom"];
       mesh.material=surface(material,code,colour);
       mesh.castShadow=castShadow && !translucent(code);
       // Draw the caps after the backlight, PCB overlays and interior ribs.
@@ -135,16 +140,16 @@ export function createEditions(groups,keys) {
     if(edition!=="CHALK") apply(edition);
   }
   for(const group of groups) {
-    const {layer,side,cable}=group.userData;
+    const {layer,side,cable}=nodeData(group);
     if(layer===1 && side) changes.push(engrave(group));
-    if(cable) link(group,false);
-    if(!side || ![1,3].includes(layer)) continue;
+    if(cable) link(group as Part,false);
+    if(!side || (layer!==1 && layer!==3)) continue;
     group.traverse(mesh=>{
-      if(!mesh.isMesh) return;
-      if(mesh.userData.name?.endsWith("|  plug")) link(mesh,true);
+      if(!isPart(mesh)) return;
+      if(nodeData(mesh).name?.endsWith("|  plug")) link(mesh,true);
       if(layer===1 && mesh.material.name.startsWith("Poron")) {
         const {material}=mesh;
-        let sheet;
+        let sheet:THREE.MeshStandardMaterial;
         changes.push(code=>{mesh.material=translucent(code)?sheet??=damper(material):material;});
       }
       if(/^(ABS|Titanium)/.test(mesh.material.name)) register(mesh);
@@ -152,7 +157,7 @@ export function createEditions(groups,keys) {
   }
   for(const key of keys) {
     key.cap.traverse(mesh=>{
-      if(!mesh.isMesh) return;
+      if(!isPart(mesh)) return;
       if(mesh.material===key.material) register(mesh,key);
       if(!mesh.material.name.startsWith("Ink")) return;
       // The GLB shares inks across keys. Only share the tinted ink between
@@ -164,14 +169,14 @@ export function createEditions(groups,keys) {
   }
   // A cutaway can first be opened in any finish. Start every cached
   // copy in its original state, independent of the current stroke.
-  function copyCap(key) {
+  function copyCap(key:Key) {
     const copy=key.cap.clone();
     copy.rotation.set(0,0,0);
     const material=key.material.clone();
     material.color.copy(key.base);
     material.emissive.set(0);
     copy.traverse(mesh=>{
-      if(mesh.material!==key.cap.material) return;
+      if(!isPart(mesh) || mesh.material!==key.cap.material) return;
       mesh.material=material;
       mesh.renderOrder=0;
       mesh.castShadow=mesh.name!=="Moulding";
@@ -179,16 +184,20 @@ export function createEditions(groups,keys) {
     });
     return copy;
   }
-  function select(code) {
+  function select(code:Finish) {
     if(code===edition) return;
-    if(edition==="G3") frost.dispose();
+    if(edition==="G3") frost!.dispose();
     edition=code;
     if(edition==="G3") frost??=scattering(shells);
     for(const apply of changes) apply(edition);
   }
-  function renderScene(renderer,scene,camera) {
-    if(edition==="G3") frost.render(renderer,scene,camera);
+  function renderScene(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.Camera) {
+    if(edition==="G3") frost!.render(renderer,scene,camera);
     renderer.render(scene,camera);
   }
-  return {copyCap,select,renderScene};
+  function dispose() {
+    for(const cache of variants.values()) for(const m of Object.values(cache)) m.dispose();
+    frost?.dispose();
+  }
+  return {copyCap,select,renderScene,dispose};
 }

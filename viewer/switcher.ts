@@ -1,8 +1,10 @@
-import {palettes,secretCodes} from "./palettes.js";
+import {palettes,secretCodes,type Finish} from "./palettes.ts";
+import type {Command} from "./input.ts";
+import type {Sound} from "./sound.ts";
 
 // Face, side wall, print and the small identifying marks on the selector.
 // These colours are for the unlit controls; the scene uses sRGB in palettes.js.
-const swatches={
+const swatches:Record<Finish,string[]>={
   CHALK:["#f6f2e7","#afa997","#262722","#a9aba6","#ff5717"],
   CLEAR:["linear-gradient(115deg,#b3dae7,#edfbff 52%,#b5dae7)","#6f99ac","#163244","#608899","#80b3c9","#f6ffff"],
   G3:["linear-gradient(120deg,#00a1bb,#4acfdf 54%,#0596ae)","#127485","#07313c","#057489","#f4ffff","#f4ffff"],
@@ -15,17 +17,17 @@ const swatches={
   CMYK:["#f5f2e9","#adaea4","#202629","#00a9d8","#dd1779","#ffda05","#151719"],
   GOLD:["linear-gradient(117deg,#cf963c,#ffedae 38%,#e2af55 74%,#f4cc83)","#926028","#482e10","#895c18","#895c18","#895c18"]
 };
-const $=id=>document.getElementById(id);
+const $=(id:string)=>document.getElementById(id)!;
 const total=secretCodes.length+1;
 
-function paint(element,code) {
+function paint(element:HTMLElement,code:Finish) {
   const [face,side,ink]=swatches[code];
   element.style.setProperty("--face",face);
   element.style.setProperty("--side",side);
   element.style.setProperty("--label",ink);
 }
 
-function finishKey(code) {
+function finishKey(code:Finish) {
   const key=document.createElement("button");
   key.className="key";
   key.dataset.code=code;
@@ -45,13 +47,16 @@ function finishKey(code) {
   return key;
 }
 
-export function switcher({select,play,snapshot,reduced}) {
+export function switcher({select,play,snapshot,reduced,signal}:{
+  select:(code:Finish)=>void,play:Sound,snapshot:()=>HTMLCanvasElement|null,
+  reduced:MediaQueryList,signal:AbortSignal
+}) {
   const tray=$("shelf"),opener=$("collection"),notice=$("found"),live=$("discovery");
   // Persist only unique discoveries, in order. Always start in Chalk.
   const saveKey=DEV_SHORTCUTS?"kern.finishes.dev.v1":"kern.finishes.v1";
-  const found=new Set();
+  const found=new Set<Finish>();
   try {
-    const saved=JSON.parse(localStorage.getItem(saveKey));
+    const saved:unknown=JSON.parse(localStorage.getItem(saveKey)??"null");
     if(Array.isArray(saved)) for(const code of saved) if(secretCodes.includes(code)) found.add(code);
   } catch { /* Local files may have no storage. */ }
   function save() {
@@ -60,38 +65,39 @@ export function switcher({select,play,snapshot,reduced}) {
       else localStorage.setItem(saveKey,JSON.stringify([...found]));
     } catch { /* Session only. */ }
   }
-  let current="CHALK",noticeTimer,rewardTimer,still;
+  let current:Finish="CHALK",still:HTMLCanvasElement|null=null;
+  let noticeTimer:ReturnType<typeof setTimeout>|undefined,rewardTimer:ReturnType<typeof setTimeout>|undefined;
   const buttons=()=>Array.from(tray.querySelectorAll("button"));
   function quiet() {
     clearTimeout(noticeTimer);
     notice.hidden=true;
   }
-  function open(value,keyboard=false) {
+  function open(value:boolean,keyboard=false) {
     quiet();
     tray.hidden=!value;
     opener.setAttribute("aria-expanded",String(value));
     if(keyboard) {
-      const target=value?tray.querySelector("[aria-pressed=true]"):opener;
+      const target=value?tray.querySelector<HTMLElement>("[aria-pressed=true]")!:opener;
       target.focus({preventScroll:true});
     }
   }
   function render() {
     // Chalk has its own double-height key. Only the two banks on its
     // right count towards the total. Gold fills the last slot on reveal.
-    const items=[...found];
+    const items:Finish[]=[...found];
     const complete=found.size===secretCodes.length && !rewardTimer;
     if(complete) items.push("GOLD");
     opener.hidden=!items.length;
     opener.classList.toggle("complete",complete);
     $("counter").textContent=`${items.length}/${total}`;
     opener.setAttribute("aria-label",`Finishes, ${items.length} of ${total} unlocked`);
-    const focus=tray.contains(document.activeElement)?document.activeElement.dataset.code:null;
+    const focus=tray.contains(document.activeElement)?(document.activeElement as HTMLElement).dataset.code:null;
     tray.replaceChildren();
     if(!items.length) return;
     const columns=items.length<=5?items.length:Math.ceil(items.length/2);
     const awards=document.createElement("div");
     awards.className="awards";
-    tray.style.setProperty("--units",Math.min(items.length+1,6));
+    tray.style.setProperty("--units",String(Math.min(items.length+1,6)));
     tray.append(finishKey("CHALK"),awards);
     for(let i=0;i<items.length;i+=columns) {
       const row=document.createElement("div");
@@ -99,9 +105,9 @@ export function switcher({select,play,snapshot,reduced}) {
       row.append(...items.slice(i,i+columns).map(finishKey));
       awards.append(row);
     }
-    if(focus) tray.querySelector(`[data-code="${focus}"]`)?.focus({preventScroll:true});
+    if(focus) tray.querySelector<HTMLElement>(`[data-code="${focus}"]`)?.focus({preventScroll:true});
   }
-  function show(code,rebuild=false) {
+  function show(code:Finish,rebuild=false) {
     still?.remove();
     still=null;
     if(current!==code) {
@@ -112,7 +118,7 @@ export function switcher({select,play,snapshot,reduced}) {
     if(rebuild) render();
     for(const key of buttons()) key.setAttribute("aria-pressed",String(key.dataset.code===current));
   }
-  function choose(code,rebuild=false) {
+  function choose(code:Finish,rebuild=false) {
     // A deliberate selection during the final pause still earns Gold.
     const pending=!!rewardTimer;
     clearTimeout(rewardTimer);
@@ -132,7 +138,7 @@ export function switcher({select,play,snapshot,reduced}) {
         if(still===frame) still=null;
       });
   }
-  function discover(code) {
+  function discover(code:Command) {
     open(false);
     if(DEV_SHORTCUTS && (code==="RESET" || code==="GOLD")) {
       // Adding to the set preserves the order of earlier discoveries.
@@ -144,33 +150,35 @@ export function switcher({select,play,snapshot,reduced}) {
       return;
     }
     if(code==="KERN") return choose("CHALK");
-    if(found.has(code)) return choose(code===current?"CHALK":code);
-    found.add(code);
+    // Only development builds issue RESET, which returned above.
+    const finish=code as Finish;
+    if(found.has(finish)) return choose(finish===current?"CHALK":finish);
+    found.add(finish);
     save();
     if(found.size===secretCodes.length) rewardTimer=setTimeout(reveal,2400);
-    show(code,true);
+    show(finish,true);
     const text=`${found.size} of ${total} unlocked`;
-    notice.querySelector("span").textContent=code;
-    notice.querySelector("b").textContent=text;
-    paint(notice,code);
-    live.textContent=`${palettes[code].name}. ${text}.`;
+    notice.querySelector("span")!.textContent=finish;
+    notice.querySelector("b")!.textContent=text;
+    paint(notice,finish);
+    live.textContent=`${palettes[finish].name}. ${text}.`;
     notice.hidden=false;
     noticeTimer=setTimeout(quiet,2950);
   }
-  opener.onclick=e=>{play.snap(tray.hidden);open(tray.hidden,!e.detail);};
+  opener.onclick=e=>{play.snap(!!tray.hidden);open(!!tray.hidden,!e.detail);};
   notice.onclick=e=>{play.snap(true);open(true,!e.detail);};
   tray.onclick=e=>{
-    const key=e.target.closest("button");
+    const key=(e.target as Element).closest("button");
     if(!key) return;
     play.snap(true);
-    choose(key.dataset.code);
+    choose(key.dataset.code as Finish);
   };
   tray.onkeydown=e=>{
-    const all=buttons(),index=all.indexOf(e.target);
+    const all=buttons(),index=all.indexOf(e.target as HTMLButtonElement);
     if(index<0) return;
-    const columns=tray.querySelector(".bank").childElementCount;
-    const next={ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:all.length-1,
-      ArrowDown:index===0?1:Math.min(index+columns,all.length-1),ArrowUp:Math.max(index-columns,0)}[e.key];
+    const columns=tray.querySelector(".bank")!.childElementCount;
+    const next=({ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:all.length-1,
+      ArrowDown:index===0?1:Math.min(index+columns,all.length-1),ArrowUp:Math.max(index-columns,0)} as Record<string,number>)[e.key];
     if(next===undefined) return;
     e.preventDefault();
     all[(next+all.length)%all.length].focus({preventScroll:true});
@@ -181,14 +189,19 @@ export function switcher({select,play,snapshot,reduced}) {
       e.stopImmediatePropagation();
       open(false,tray.contains(document.activeElement));
     }
-  },true);
-  function outside(e) {
-    if(!tray.hidden && !e.target.closest?.("#collection,#shelf,#found")) open(false);
+  },{capture:true,signal});
+  function outside(e:Event) {
+    if(!tray.hidden && !(e.target as Element).closest?.("#collection,#shelf,#found")) open(false);
   }
-  document.addEventListener("pointerdown",outside,true);
-  document.addEventListener("focusin",outside);
+  document.addEventListener("pointerdown",outside,{capture:true,signal});
+  document.addEventListener("focusin",outside,{signal});
   // The return to #keyboard can fire after the next discovery.
-  window.addEventListener("hashchange",()=>{ if(location.hash==="#credits") open(false); });
+  window.addEventListener("hashchange",()=>{ if(location.hash==="#credits") open(false); },{signal});
+  signal.addEventListener("abort",()=>{
+    clearTimeout(noticeTimer);
+    clearTimeout(rewardTimer);
+    still?.remove();
+  });
   show("CHALK",true);
   return discover;
 }

@@ -1,4 +1,6 @@
-import {MathUtils,Vector3} from "three";
+import {MathUtils,Vector3,type Object3D,type OrthographicCamera} from "three";
+import type {Key,Part,Stage} from "./types.ts";
+import type {Sound} from "./sound.ts";
 
 const {clamp,smoothstep}=MathUtils;
 const tau=2*Math.PI;
@@ -6,19 +8,20 @@ const tau=2*Math.PI;
 // Blender batches each half's stabilizers by material. Within a batch
 // each row belongs to one wide key. Both posts ride the stem; the wire
 // and sockets stay in place until the whole switch is lifted out.
-export function stabilizers(group,keys,hits) {
+// The vertex order of each batch doubles as its hit map.
+export function stabilizers(group:Object3D,keys:Key[],hits:Map<Object3D,Key[]>) {
   const rows=new Map(keys.filter(k=>k.width>1.8).map(k=>[Math.round(k.home.z),k]));
-  for(const part of group.children) {
+  for(const part of group.children as Part[]) {
     const slides=/^(PBT|Switch)/.test(part.material.name);
     const geometry=part.geometry, pos=geometry.attributes.position;
     const rest=Float32Array.from({length:pos.count},(_,i)=>pos.getY(i));
-    const owners=Array.from(rest,(_,i)=>rows.get(Math.round(pos.getZ(i))));
+    const owners=Array.from(rest,(_,i)=>rows.get(Math.round(pos.getZ(i)))!);
     hits.set(part,owners);
     for(const key of rows.values()) {
-      const indices=[];
+      const indices:number[]=[];
       for(let i=0;i<pos.count;i++) if(owners[i]===key) indices.push(i);
       let previous=0;
-      (key.supports??=[]).push((lift,travel)=>{
+      (key.supports??=[]).push((lift:number,travel:number)=>{
         const height=lift-(slides?travel:0);
         if(height===previous) return;
         previous=height;
@@ -30,7 +33,7 @@ export function stabilizers(group,keys,hits) {
   }
 }
 
-export function positionStem(key) {
+export function positionStem(key:Key) {
   const travel=.132*key.depth;
   key.stem.instanceMatrix.array[key.index*16+13]=key.offset-travel;
   key.stem.instanceMatrix.needsUpdate=true;
@@ -39,13 +42,13 @@ export function positionStem(key) {
 
 // Evaluate the whole assembly from a single slider position, including the
 // little release at the friction fit. Reversing never starts a second timeline.
-function release(p,delay) {
+function release(p:number,delay:number) {
   const u=clamp((p-delay)/(1-delay),0,1);
   return .025*smoothstep(u,0,.14)+.13*smoothstep(u,.14,.245)+.845*smoothstep(u,.16,1);
 }
-export function separate(keys,amount,stages,reduced) {
+export function separate(keys:Key[],amount:number,stages:Stage[],reduced:boolean) {
   const caps=stages[3],switches=stages[2];
-  const phase=s=>clamp((amount-s.start)/(s.end-s.start),0,1);
+  const phase=(s:Stage)=>clamp((amount-s.start)/(s.end-s.start),0,1);
   const a=phase(caps),b=phase(switches);
   for(const key of keys) {
     const {home,id,side}=key;
@@ -75,13 +78,13 @@ export function separate(keys,amount,stages,reduced) {
 // The cap geometry is authored at its assembled height. Rotate it around its
 // own centre and lift it clear of its neighbours before exposing the moulding.
 const pivot=new Vector3();
-export function positionCap(key,now) {
+export function positionCap(key:Key,now:number) {
   const {cap,spin,tilt,capDepth}=key;
   let turn=0,clearance=0;
   if(spin) {
     if(spin.end!=null) {
-      const t=clamp((now-spin.time)/spin.duration,0,1);
-      spin.angle=spin.from+(spin.end-spin.from)*(1-(1-t)**3);
+      const t=clamp((now-spin.time!)/spin.duration!,0,1);
+      spin.angle=spin.from!+(spin.end-spin.from!)*(1-(1-t)**3);
       if(t===1) key.spin=null;
     }
     if(key.spin) {
@@ -98,12 +101,13 @@ export function positionCap(key,now) {
   return !!spin;
 }
 
-export function flick(key,e,camera,canvas,changed,play) {
+export function flick(key:Key,e:PointerEvent,camera:OrthographicCamera,canvas:HTMLCanvasElement,
+  changed:()=>void,play:Sound) {
   const scale=Math.max(42,canvas.clientWidth*camera.zoom/(camera.right-camera.left));
   const turn=key.spin?.angle||0;
-  let lastTime=e.timeStamp,last=turn,velocity=0,axis;
+  let lastTime=e.timeStamp,last=turn,velocity=0,axis:"x"|"y"|undefined;
   return {
-    move(event) {
+    move(event:PointerEvent) {
       const dx=event.clientX-e.clientX,dy=event.clientY-e.clientY;
       axis??=Math.abs(dx)>Math.abs(dy)?"x":"y";
       const angle=turn+(axis==="x"?dx:dy)*Math.PI/scale;
@@ -113,7 +117,7 @@ export function flick(key,e,camera,canvas,changed,play) {
       key.spin={angle};
       changed();
     },
-    finish(commit) {
+    finish(commit:boolean) {
       if(!key.spin) return;
       if(!commit) { key.spin=null; changed(); return; }
       const time=performance.now();

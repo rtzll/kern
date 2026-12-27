@@ -2,8 +2,8 @@
 // Run after a regular build and `playwright-core install chromium --only-shell`.
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {chromium} from "playwright-core";
-import {secretCodes} from "./palettes.js";
+import {chromium,type Browser} from "playwright-core";
+import {secretCodes} from "./palettes.ts";
 
 const release=new URL("../index.html",import.meta.url);
 const development=new URL("../dev.html",import.meta.url);
@@ -13,11 +13,11 @@ assert.doesNotMatch(html,/["']RESET["']|kern\.finishes\.dev|localStorage\.remove
 assert.match(html,/Keyboard sounds from Mechvibes/);
 assert.match(readFileSync(development,"utf8"),/["']RESET["']/);
 
-async function check(browser,width,height,touch) {
+async function check(browser:Browser,width:number,height:number,touch:boolean) {
   const page=await browser.newPage({viewport:{width,height},offline:true,hasTouch:touch,isMobile:touch,
     reducedMotion:touch?"reduce":"no-preference"});
   page.setDefaultTimeout(10000);
-  const errors=[];
+  const errors:string[]=[];
   page.on("pageerror",error=>errors.push(error.message));
   page.on("console",message=>{
     if(message.type()==="error" || /WebGL.*warning|INVALID_OPERATION/i.test(message.text()))
@@ -27,15 +27,15 @@ async function check(browser,width,height,touch) {
     if(/^https?:/.test(request.url()) && request.url()!==hosted) errors.push(request.url());
   });
   await page.addInitScript(()=>sessionStorage.setItem("keyboard.switchesShown","1"));
-  const load=async url=>{
+  const load=async (url:string)=>{
     await page.goto(url);
     await page.waitForSelector("#status[hidden]",{state:"attached"});
     assert.deepEqual(errors,[]);
   };
-  const type=text=>page.keyboard.type(text);
-  const click=selector=>touch?page.tap(selector):page.click(selector);
-  const items=()=>page.locator("#shelf button").evaluateAll(keys=>keys.map(k=>k.dataset.code));
-  const state=async (finish,count)=>{
+  const type=(text:string)=>page.keyboard.type(text);
+  const click=(selector:string)=>touch?page.tap(selector):page.click(selector);
+  const items=()=>page.locator("#shelf button").evaluateAll(keys=>keys.map(k=>(k as HTMLElement).dataset.code));
+  const state=async (finish:string,count:number)=>{
     assert.equal(await page.getAttribute("body","data-finish"),finish);
     assert.equal(await page.textContent("#counter"),`${count}/10`);
     assert.equal(await page.isVisible("#collection"),count>0);
@@ -43,18 +43,17 @@ async function check(browser,width,height,touch) {
     assert.deepEqual(errors,[]);
   };
   // Coordinates on the assembled board at its initial 1440 × 900 framing.
-  const tap=async points=>{
+  const tap=async (points:number[][])=>{
     for(const [x,y] of points)
       await page.touchscreen.tap(x*width/1440,(height-56)/2+(y-422)*width/1440);
   };
   await load(release.href);
-  assert.equal((await page.textContent("#wordmark")).trim(),"Kern");
+  assert.equal((await page.textContent("#wordmark"))?.trim(),"Kern");
   await page.focus("#keyboard");
   await page.keyboard.press("ArrowLeft");
   await page.waitForSelector("#reset");
-  const mark=await page.locator("#wordmark").boundingBox();
-  const reset=await page.locator("#reset").boundingBox();
-  const credit=await page.locator("#credit-link").boundingBox();
+  const box=async (selector:string)=>(await page.locator(selector).boundingBox())!;
+  const mark=await box("#wordmark"),reset=await box("#reset"),credit=await box("#credit-link");
   assert(mark.x+mark.width<reset.x && reset.x+reset.width<credit.x);
   await click("#reset");
   await page.waitForSelector("#reset",{state:"hidden"});
@@ -101,7 +100,7 @@ async function check(browser,width,height,touch) {
   await state("GOLD",10);
   await type("kern");
   await state("CHALK",10);
-  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem("kern.finishes.v1"))),order);
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem("kern.finishes.v1")!)),order);
   await load(release.href);
   await state("CHALK",10);
   await page.focus("#collection");
