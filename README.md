@@ -81,6 +81,8 @@ The generated scene, model, viewer and optional Blender renders are ignored by G
 
 ## Development and checks
 
+`just check` installs the locked dependencies, then runs the type check, unit tests and site build, as CI does.
+
 After the regular build, `node viewer/build.ts --dev` creates `dev.html` from the existing `Kern.glb`. This copy uses separate local storage. Share only `index.html` for the standalone viewer.
 
 Run the type check, unit tests and the offline desktop and touch checks from the project root:
