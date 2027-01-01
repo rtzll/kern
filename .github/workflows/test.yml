@@ -24,7 +24,6 @@ jobs:
           node-version-file: .node-version
       - run: npm ci
       - run: npm ci --prefix viewer --ignore-scripts
-      - run: npm run typecheck
-      - run: npm test
-      # Also builds the Blender scene and runs scene/check.js on it.
-      - run: npm run build
+      - run: viewer/node_modules/.bin/playwright-core install chromium --only-shell
+      # The site build runs scene/check.js, both type checks and the seeded tests.
+      - run: npm run check
