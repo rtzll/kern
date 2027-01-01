@@ -11,7 +11,11 @@
     "deploy": "cf deploy dist"
   },
   "devDependencies": {
-    "cf": "1.2.0"
+    "@anomaly/tear": "0.4.0",
+    "cf": "1.4.0",
+    "oxfmt": "0.85.0",
+    "oxlint": "1.100.0",
+    "oxlint-tsgolint": "7.1.2000"
   },
   "overrides": {
     "ws": "8.23.4"
