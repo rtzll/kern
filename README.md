@@ -81,32 +81,30 @@ The generated scene, model, viewer and optional Blender renders are ignored by G
 
 ## Development and checks
 
-`just check` installs the locked dependencies, then runs the type check, unit tests and site build, as CI does.
-
-After the regular build, `node viewer/build.ts --dev` creates `dev.html` from the existing `Kern.glb`. This copy uses separate local storage. Share only `index.html` for the standalone viewer.
-
-Run the type check, unit tests and the offline desktop and touch checks from the project root:
+Use [just](https://just.systems/), Node.js 26, npm and Baku as above. `just run` also needs Python 3 for its local HTTP server.
 
 ```sh
-npm run typecheck
-npm test
-viewer/node_modules/.bin/playwright-core install chromium --only-shell
-node viewer/build.ts --dev
-node viewer/check.ts
+just setup       # Install both npm locks and the Playwright Chromium shell
+just check       # Run the same verification as GitHub Actions
+just run         # Build and serve dist/ at http://127.0.0.1:5187
 ```
 
-The browser checks use temporary profiles. They exercise both builds, including keyboard navigation, the cutaway, saved progress, reduced motion and operation without browser storage.
+`just fmt` writes Oxfmt changes to the viewer and deployment TypeScript. `just lint` runs type-aware Oxlint. Baku runs the JavaScript in `scene/` and `concepts/` directly. `npm run typecheck` checks the viewer, tools and tests in strict mode, then checks `cloudflare.config.ts` separately with Worker globals.
+
+`just test` runs the unit tests and 250 Tear simulations of switch travel, bounce and registration on a virtual clock (seed 42). `just stress 42` runs 10,000 sequences; change the seed to explore another set. On failure, use the printed `PBT_REPLAY` command to repeat the minimized sequence.
+
+`just check` verifies formatting without rewriting source, runs lint and builds the site (`just build`), including all 144 scene frames, type checks and regular tests. It then runs `npm run test:browser`, which reuses the scene exports to build `index.html` and `dev.html`. The muted desktop and touch checks use temporary profiles and exercise keyboard navigation, the cutaway, saved progress, reduced motion and blocked storage. The development build uses separate local storage. Share only `index.html` for the standalone viewer.
+
+Only the optional audio edit needs [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer. To replace the bundled samples from the original pack, run `uv run --locked viewer/audio/prepare.py /path/to/cherrymx-brown-pbt`.
 
 ## Website
 
 Cloudflare Workers Builds watches `main` on GitHub. Each push runs `npm run build` and, if the build, type check and tests pass, `npm run deploy`. Only `dist/` goes live at [kern.christianrotzoll.com](https://kern.christianrotzoll.com/). Unlike the offline `index.html`, the site downloads the model and recordings as separate, content-hashed files.
 
-To check the deployment locally, use Node.js 26 and Baku as above:
+After `just setup`, build and inspect the deployment without publishing:
 
 ```sh
-npm ci
-npm run build
-npm run deploy -- --dry-run
+just dry-run
 ```
 
 The site build regenerates the model and viewer from source. On Linux x86-64, if `ba` is missing, the build downloads Baku 0.7.5 and verifies its SHA-256 checksum. The WebGL fallback uses the two stills and video in `assets/renders/`. To refresh them, run `./rebuild.sh --renders` and copy `Kern-assembled.png`, `Kern-exploded.png` and `Kern.mp4` into that directory.
