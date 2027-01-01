@@ -16,6 +16,8 @@ assert.match(readFileSync(development, "utf8"), /["']RESET["']/);
 async function check(browser: Browser, width: number, height: number, touch: boolean) {
   const page = await browser.newPage({
     viewport: { width, height },
+    // Keep the CSS viewport and hit targets at full size on CPU-only runners.
+    deviceScaleFactor: process.env.CI ? 0.5 : 1,
     offline: true,
     hasTouch: touch,
     isMobile: touch,
@@ -32,12 +34,17 @@ async function check(browser: Browser, width: number, height: number, touch: boo
     if (/^https?:/.test(request.url()) && request.url() !== hosted) errors.push(request.url());
   });
   await page.addInitScript(() => sessionStorage.setItem("keyboard.switchesShown", "1"));
+  const start = Date.UTC(2026, 0, 1);
+  await page.clock.install({ time: start });
   const load = async (url: string) => {
     await page.goto(url);
     await page.waitForSelector("#status[hidden]", { state: "attached" });
     assert.deepEqual(errors, []);
   };
-  const type = (text: string) => page.keyboard.type(text);
+  const type = async (text: string) => {
+    await page.keyboard.type(text);
+    await page.clock.fastForward(16);
+  };
   const click = (selector: string) => (touch ? page.tap(selector) : page.click(selector));
   const items = () =>
     page.locator("#shelf button").evaluateAll((keys) => keys.map((k) => (k as HTMLElement).dataset.code));
@@ -70,6 +77,9 @@ async function check(browser: Browser, width: number, height: number, touch: boo
   assert(!(await page.isVisible("#wordmark")));
   await page.keyboard.press("Escape");
   await page.waitForSelector("#wordmark");
+  // Software rendering can outlast the discovery notice or the Gold delay.
+  // Drive those timers explicitly and render once per command, not per key.
+  await page.clock.pauseAt(start + 3_600_000);
   await type("KERN G4 GOLD ");
   await state("CHALK", 0);
   await type("CHALK RESET ");
@@ -109,6 +119,7 @@ async function check(browser: Browser, width: number, height: number, touch: boo
     await state(order[i], i + 1);
   }
   assert.deepEqual(await items(), ["CHALK", ...order]);
+  await page.clock.fastForward(2400 - 16);
   await page.waitForSelector("body[data-finish=GOLD]");
   await page.waitForSelector(".imprint", { state: "detached" });
   await state("GOLD", 10);
@@ -191,7 +202,6 @@ async function check(browser: Browser, width: number, height: number, touch: boo
   assert(!(await page.isVisible("#found")));
   await load(development.href);
   await state("CHALK", 0);
-  await page.clock.install();
   await type("GOLD");
   await state("GOLD", 10);
   assert.deepEqual(await items(), ["CHALK", ...secretCodes, "GOLD"]);
@@ -225,7 +235,7 @@ async function check(browser: Browser, width: number, height: number, touch: boo
 const browser = await chromium.launch({
   args: [
     "--mute-audio",
-    ...(process.platform === "darwin"
+    ...(process.platform === "darwin" && !process.env.CI
       ? ["--enable-gpu", "--use-angle=metal"]
       : ["--enable-unsafe-swiftshader"]),
   ],
