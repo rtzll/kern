@@ -17,6 +17,6 @@
     "typescript": "7.1.2"
   },
   "scripts": {
-    "typecheck": "tsc"
+    "typecheck": "tsc --noEmit"
   }
 }

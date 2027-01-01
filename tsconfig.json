@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "lib": ["esnext"],
+    "types": ["@cloudflare/workers-types"],
+    "module": "preserve",
+    "strict": true,
+    "noEmit": true
+  },
+  "include": ["cloudflare.config.ts"]
+}

@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "build": "bash scripts/build-site.sh",
-    "typecheck": "npm run typecheck --prefix viewer",
+    "format": "oxfmt 'viewer/**/*.ts' cloudflare.config.ts",
+    "lint": "oxlint --type-aware --deny-warnings viewer cloudflare.config.ts",
+    "typecheck": "npm run typecheck --prefix viewer && viewer/node_modules/.bin/tsc --noEmit",
     "test": "node --test viewer/*.test.ts",
     "deploy": "cf deploy dist"
   },
