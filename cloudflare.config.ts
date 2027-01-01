@@ -1,4 +1,4 @@
-import {defineConfig} from "cf/config";
+import { defineConfig } from "cf/config";
 
 export default defineConfig({
   worker: {
@@ -6,6 +6,6 @@ export default defineConfig({
     compatibilityDate: "2026-12-24",
     domains: ["kern.christianrotzoll.com"],
     workersDev: false,
-    previewUrls: false
-  }
+    previewUrls: false,
+  },
 });

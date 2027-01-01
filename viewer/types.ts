@@ -1,6 +1,15 @@
-import type {BufferGeometry,Color,InstancedMesh,Material,Mesh,MeshStandardMaterial,Object3D,Vector3} from "three";
+import type {
+  BufferGeometry,
+  Color,
+  InstancedMesh,
+  Material,
+  Mesh,
+  MeshStandardMaterial,
+  Object3D,
+  Vector3,
+} from "three";
 
-export type Side="L"|"R";
+export type Side = "L" | "R";
 
 /** What the GLB and the viewer keep in Object3D.userData. */
 export interface NodeData {
@@ -12,7 +21,7 @@ export interface NodeData {
   /** Keeps a mesh out of the cutaway's static batches. */
   moves?: boolean;
 }
-export const nodeData=(o:Object3D)=>o.userData as NodeData;
+export const nodeData = (o: Object3D) => o.userData as NodeData;
 
 /** What the finishes keep in Material.userData. */
 export interface MaterialData {
@@ -21,11 +30,11 @@ export interface MaterialData {
   /** Translucent, but still something a finger can touch. */
   solid?: boolean;
 }
-export const materialData=(m:Material)=>m.userData as MaterialData;
+export const materialData = (m: Material) => m.userData as MaterialData;
 
 /** Every mesh in the viewer has one material, and the lit ones are standard. */
-export type Part=Mesh<BufferGeometry,MeshStandardMaterial>;
-export const isPart=(o:Object3D): o is Part=>(o as Part).isMesh===true;
+export type Part = Mesh<BufferGeometry, MeshStandardMaterial>;
+export const isPart = (o: Object3D): o is Part => (o as Part).isMesh === true;
 
 export interface Spin {
   angle: number;
@@ -56,7 +65,7 @@ export interface Stroke {
   light: number;
 }
 
-export type Legend=(target:Object3D,pressed:boolean,alternate?:boolean)=>void;
+export type Legend = (target: Object3D, pressed: boolean, alternate?: boolean) => void;
 
 export interface Key extends Stroke {
   cap: Part;
@@ -69,7 +78,7 @@ export interface Key extends Stroke {
   material: MeshStandardMaterial;
   base: Color;
   home: Vector3;
-  legend: Legend|undefined;
+  legend: Legend | undefined;
   socket: Object3D;
   /** Instance index within the half's switch batches. */
   index: number;
@@ -77,17 +86,17 @@ export interface Key extends Stroke {
   stem: InstancedMesh;
   stemTop: number;
   shell: InstancedMesh;
-  supports?: ((lift:number,travel:number)=>void)[];
-  signal: (night:boolean,fit:number)=>void;
+  supports?: ((lift: number, travel: number) => void)[];
+  signal: (night: boolean, fit: number) => void;
   offset: number;
   lift: number;
   tilt: number;
   detached?: boolean;
-  spin?: Spin|null;
+  spin?: Spin | null;
   alternate?: boolean;
   releaseTimer?: ReturnType<typeof setTimeout>;
   /** Manual travel in the cutaway, from 0 to 1. */
-  pressure?: number|null;
+  pressure?: number | null;
   strength?: number;
   shellTint?: number;
   night?: boolean;
