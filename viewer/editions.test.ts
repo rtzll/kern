@@ -72,8 +72,8 @@ test("cap and inspection copies keep their legends and restore their original fi
 test("palette accents follow the printed keys and side of each thumb bar",()=>{
   const material={name:"PBT  /  Chalk"};
   const face=(code:Finish,label:string,side?:Side)=>capColours(palettes[code],{label,side,material})[0];
-  assert.deepEqual([..."XYAB"].map(k=>face("SNES",k)),[0x3664bd,0x199564,0xdf423b,0xffc331]);
-  assert.deepEqual([..."CMYK"].map(k=>face("CMYK",k)),[0x00a9d8,0xdd1779,0xffda05,0x151719]);
+  assert.deepEqual(Array.from("XYAB",k=>face("SNES",k)),[0x3664bd,0x199564,0xdf423b,0xffc331]);
+  assert.deepEqual(Array.from("CMYK",k=>face("CMYK",k)),[0x00a9d8,0xdd1779,0xffda05,0x151719]);
   for(const key of "HJKL") assert.equal(face("VIM",key),0x29945a);
   assert.equal(face("PANDA","space","L"),palettes.PANDA.mods);
   assert.equal(face("PANDA","space","R"),palettes.PANDA.caps);

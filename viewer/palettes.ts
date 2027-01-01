@@ -59,7 +59,7 @@ const finishes={
   VIM:{
     name:"Vim",stamp:"VIM   •   09",mark:0xcfd4d3,
     body:0x222b2c,bottom:0x131a1c,cord:0x1b2323,caps:0x3e484a,mods:0x263031,enter:0x263031,
-    ink:0xe6efea,keys:Object.fromEntries([..."HJKL"].map(k=>[k,[0x29945a,0xffffff]]))
+    ink:0xe6efea,keys:Object.fromEntries(Array.from("HJKL",k=>[k,[0x29945a,0xffffff]]))
   },
   CMYK:{
     name:"Process",stamp:"CMYK   •   10",

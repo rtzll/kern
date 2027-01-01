@@ -14,7 +14,7 @@ function keyboard(discover?:(code:string)=>void) {
     if(!bindings.has(code)) bindings.set(code,[]);
     bindings.get(code)!.push({label,code,side});
   }
-  for(const label of [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890-=[]\\;',./",
+  for(const label of [...Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890-=[]\\;',./"),
     "return","Esc","Caps","Tab","back","Fn"]) add(label);
   for(const label of ["shift","Ctrl","Opt","Cmd","space"]) {
     add(label);
@@ -233,7 +233,7 @@ test("the film types its message on the physical layout and releases every key",
 
 test("every physical binding has a separate, trimmed press and release",()=>{
   const {bindings}=keyboard();
-  const codes=JSON.parse(readFileSync(new URL("./audio/keys.json",import.meta.url),"utf8"));
+  const codes:string[]=JSON.parse(readFileSync(new URL("./audio/keys.json",import.meta.url),"utf8"));
   assert.deepEqual([...codes].sort(),[...bindings.keys()].sort());
   const wav=readFileSync(new URL("./audio/mx-brown.wav",import.meta.url));
   assert.equal(wav.toString("ascii",8,12),"WAVE");

@@ -56,7 +56,7 @@ export function stroke(key:Stroke,now:number,reduced:boolean) {
 export function contactSensor() {
   let closed=false,registered=false,changed=-Infinity;
   return {
-    sample(depth:number,now:number,reduced:boolean) {
+    sample(this:void,depth:number,now:number,reduced:boolean) {
       const next=closed?depth>.5:depth>=.61;
       const snapped=next!==closed;
       if(snapped) { closed=next; changed=now; }

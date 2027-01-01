@@ -11,7 +11,7 @@ export type Command=Finish|"KERN"|"RESET";
 const punctuation=["Minus","Equal","BracketLeft","BracketRight","Backslash","Semicolon",
   "Quote","Comma","Period","Slash"];
 const symbols="-=[]\\;',./";
-const shifted=new Map([..."1234567890"+symbols].map((c,i)=>[c,'!@#$%^&*()_+{}|:"<>?'[i]]));
+const shifted=new Map(Array.from("1234567890"+symbols,(c,i)=>[c,'!@#$%^&*()_+{}|:"<>?'[i]] as const));
 const plain=new Map([...shifted].map(([a,b])=>[b,a]));
 const modifiers={Shift:"shiftKey",Control:"ctrlKey",Alt:"altKey",Meta:"metaKey"} as const;
 type Modifier=keyof typeof modifiers;

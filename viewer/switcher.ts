@@ -132,7 +132,7 @@ export function switcher({select,play,snapshot,reduced,signal}:{
     live.textContent=`Gold. ${total} of ${total} unlocked.`;
     if(!frame) return;
     still=frame;
-    frame.animate([{opacity:1},{opacity:0}],{duration:880,easing:"cubic-bezier(.43,0,.26,1)"})
+    void frame.animate([{opacity:1},{opacity:0}],{duration:880,easing:"cubic-bezier(.43,0,.26,1)"})
       .finished.then(()=>{
         frame.remove();
         if(still===frame) still=null;

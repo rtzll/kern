@@ -111,7 +111,7 @@ export function switchSound(button:HTMLButtonElement,camera:Camera,take?:Take):S
   }
   const play=((key:Key,release=false,delay=0)=>{
     if(!enabled) return;
-    if(!take && context.state==="suspended") resume();
+    if(!take && context.state==="suspended") void resume();
     const side=key.side;
     const cap=1-smoothstep(amount,.015,.27);
     const anchor=cap>.5?key.cap:key.socket;

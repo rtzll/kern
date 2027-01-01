@@ -113,10 +113,10 @@ export function createOptics(renderer:THREE.WebGLRenderer,scene:THREE.Scene,came
   function prepare(section:Inspection) {
     const scratch=new THREE.WebGLRenderTarget(1,1,{type});
     pass=focusPass();
-    renderer.compileAsync(pass.quad,camera);
+    void renderer.compileAsync(pass.quad,camera);
     renderer.setRenderTarget(scratch);
-    renderer.compileAsync(model,camera,scene);
-    renderer.compileAsync(section.root,camera,scene);
+    void renderer.compileAsync(model,camera,scene);
+    void renderer.compileAsync(section.root,camera,scene);
     renderer.setRenderTarget(null);
     scratch.dispose();
   }

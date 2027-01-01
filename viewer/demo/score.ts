@@ -31,7 +31,7 @@ export function score() {
   let index=0;
   for(const [start,text,...gaps] of phrases) {
     let at=start;
-    for(const [i,c] of [...text].entries()) {
+    for(const [i,c] of Array.from(text).entries()) {
       if(i) at+=gaps[i-1];
       if(/[A-Z!]/.test(c)) tap(c==="!"?"ShiftRight":"ShiftLeft","Shift",at-72,166);
       if(c===":") tap("ShiftLeft","Shift",at-81,440);
