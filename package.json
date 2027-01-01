@@ -10,6 +10,7 @@
     "lint": "oxlint --type-aware --deny-warnings viewer cloudflare.config.ts",
     "typecheck": "npm run typecheck --prefix viewer && viewer/node_modules/.bin/tsc --noEmit",
     "test": "node --test viewer/*.test.ts",
+    "test:browser": "node viewer/build.ts && node viewer/build.ts --dev && node viewer/check.ts",
     "deploy": "cf deploy dist"
   },
   "devDependencies": {

@@ -21,7 +21,7 @@ async function check(browser: Browser, width: number, height: number, touch: boo
     isMobile: touch,
     reducedMotion: touch ? "reduce" : "no-preference",
   });
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(process.env.CI ? 30000 : 10000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -223,7 +223,12 @@ async function check(browser: Browser, width: number, height: number, touch: boo
 }
 
 const browser = await chromium.launch({
-  args: process.platform === "darwin" ? ["--enable-gpu", "--use-angle=metal"] : ["--enable-gpu"],
+  args: [
+    "--mute-audio",
+    ...(process.platform === "darwin"
+      ? ["--enable-gpu", "--use-angle=metal"]
+      : ["--enable-unsafe-swiftshader"]),
+  ],
 });
 try {
   await check(browser, 1280, 720, false);
