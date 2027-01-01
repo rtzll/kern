@@ -12,6 +12,7 @@
     "simulate": "node viewer/contact.sim.ts",
     "test": "node --test viewer/*.test.ts && npm run simulate",
     "test:browser": "node viewer/build.ts && node viewer/build.ts --dev && node viewer/check.ts",
+    "check": "npm run format -- --check && npm run lint && npm run build && npm run test:browser",
     "deploy": "cf deploy dist"
   },
   "devDependencies": {
