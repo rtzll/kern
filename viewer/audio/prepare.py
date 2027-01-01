@@ -1,9 +1,17 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["numpy", "scipy", "soundfile"]
+#
+# [tool.uv]
+# exclude-newer = "3d"
+# no-build = true
+# ///
 """Optional: recut mx-brown.wav and .flac from Mechvibes' cherrymx-brown-pbt directory.
 
 See credits.txt for the source revision and licence. The viewer builds from
 the checked-in FLAC; only this editing tool needs Python and the original pack.
 
-uv run --with numpy --with scipy --with soundfile prepare.py /path/to/cherrymx-brown-pbt
+uv run --locked prepare.py /path/to/cherrymx-brown-pbt
 """
 import json
 import sys
